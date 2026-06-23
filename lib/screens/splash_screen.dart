@@ -87,7 +87,7 @@ class SplashScreen extends StatelessWidget {
                             if (user == null) {
                               context.go('/restaurants');
                             } else if (user.role == UserRole.owner) {
-                              context.go('/owner');
+                              context.go('/owner/dashboard');
                             } else {
                               context.go('/reservations');
                             }

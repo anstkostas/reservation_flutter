@@ -74,19 +74,17 @@ final appRouter = GoRouter(
       builder: (context, state) => const ReservationHistoryScreen(),
     ),
     GoRoute(
-      path: '/owner',
+      path: '/owner/dashboard',
       builder: (context, state) => const OwnerDashboardScreen(),
-      routes: [
-        GoRoute(
-          path: 'restaurant',
-          builder: (context, state) => BlocProvider(
-            // OwnerRestaurantCubit is scoped here — fresh instance per visit so
-            // stale form data never bleeds back from a previous edit session.
-            create: (_) => _getIt<OwnerRestaurantCubit>(),
-            child: const RestaurantEditScreen(),
-          ),
-        ),
-      ],
+    ),
+    GoRoute(
+      path: '/owner/my-restaurant',
+      builder: (context, state) => BlocProvider(
+        // OwnerRestaurantCubit is scoped here — fresh instance per visit so
+        // stale form data never bleeds back from a previous edit session.
+        create: (_) => _getIt<OwnerRestaurantCubit>(),
+        child: const RestaurantEditScreen(),
+      ),
     ),
   ],
 );
@@ -134,7 +132,7 @@ String? _unauthenticatedRedirect(String location) {
 String? _authenticatedRedirect(String location, UserRole role) {
   // Bounce away from auth/loading screens to the user's home.
   if (location == '/login' || location == '/signup' || location == '/loading') {
-    return role == UserRole.customer ? '/restaurants' : '/owner';
+    return role == UserRole.customer ? '/restaurants' : '/owner/dashboard';
   }
 
   // Customer trying to reach an owner-only route.
@@ -144,7 +142,7 @@ String? _authenticatedRedirect(String location, UserRole role) {
 
   // Owner trying to reach a customer-only route.
   if (location.startsWith('/reservations') && role != UserRole.customer) {
-    return '/owner';
+    return '/owner/dashboard';
   }
 
   return null;

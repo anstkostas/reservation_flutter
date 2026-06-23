@@ -181,9 +181,9 @@ class _UserMenuButton extends StatelessWidget {
       color: colorScheme.surface,
       onSelected: (value) {
         if (value == 'nav') {
-          context.go(user.role == UserRole.owner ? '/owner' : '/reservations');
+          context.go(user.role == UserRole.owner ? '/owner/dashboard' : '/reservations');
         } else if (value == 'myRestaurant') {
-          context.go('/owner/restaurant');
+          context.go('/owner/my-restaurant');
         } else if (value == 'logout') {
           context.read<AuthBloc>().add(const AuthLogoutRequested());
         }
