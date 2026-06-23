@@ -186,7 +186,15 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
                   children: [
                     Expanded(child: _buildTitleBlock()),
                     const SizedBox(width: 16),
-                    SizedBox(width: 280, child: _buildSearchField()),
+                    Flexible(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          minWidth: 280,
+                          maxWidth: 360,
+                        ),
+                        child: _buildSearchField(),
+                      ),
+                    ),
                   ],
                 ),
         ),
