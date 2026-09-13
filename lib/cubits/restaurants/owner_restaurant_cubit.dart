@@ -52,7 +52,13 @@ class OwnerRestaurantCubit extends Cubit<OwnerRestaurantState> {
       emit(OwnerRestaurantLoaded(restaurant));
     } on AppException catch (e) {
       if (isClosed) return;
-      emit(OwnerRestaurantUpdateFailure(e.message, code: e.code, details: e.details));
+      emit(
+        OwnerRestaurantUpdateFailure(
+          e.message,
+          code: e.code,
+          details: e.details,
+        ),
+      );
     }
   }
 }

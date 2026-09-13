@@ -102,14 +102,14 @@ class _RestaurantEditScreenState extends State<RestaurantEditScreen> {
                 }
               }
               if (hasUnmapped) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text(state.message)),
-                );
+                ScaffoldMessenger.of(
+                  context,
+                ).showSnackBar(SnackBar(content: Text(state.message)));
               }
             } else {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text(state.message)),
-              );
+              ScaffoldMessenger.of(
+                context,
+              ).showSnackBar(SnackBar(content: Text(state.message)));
             }
           }
         },
@@ -181,17 +181,25 @@ class _RestaurantEditScreenState extends State<RestaurantEditScreen> {
                     (value) => (value == null || value.trim().isEmpty)
                         ? l10n.validatorRestaurantNameRequired
                         : null,
-                    FormBuilderValidators.minLength(4,
-                        errorText: l10n.validatorRestaurantNameTooShort),
-                    FormBuilderValidators.maxLength(100,
-                        errorText: l10n.validatorRestaurantNameTooLong),
-                    (value) => (value != null &&
+                    FormBuilderValidators.minLength(
+                      4,
+                      errorText: l10n.validatorRestaurantNameTooShort,
+                    ),
+                    FormBuilderValidators.maxLength(
+                      100,
+                      errorText: l10n.validatorRestaurantNameTooLong,
+                    ),
+                    (value) =>
+                        (value != null &&
                             !RegExp(r'\p{L}', unicode: true).hasMatch(value))
                         ? l10n.validatorRestaurantNameNoLetter
                         : null,
-                    (value) => (value != null &&
-                            RegExp(r'[^\p{L}\p{N}\s]{2,}', unicode: true)
-                                .hasMatch(value))
+                    (value) =>
+                        (value != null &&
+                            RegExp(
+                              r'[^\p{L}\p{N}\s]{2,}',
+                              unicode: true,
+                            ).hasMatch(value))
                         ? l10n.validatorRestaurantNameConsecutiveSpecial
                         : null,
                   ]),
@@ -209,15 +217,17 @@ class _RestaurantEditScreenState extends State<RestaurantEditScreen> {
                         ? l10n.validatorRestaurantDescriptionEnRequired
                         : null,
                     FormBuilderValidators.maxLength(500),
-                    (value) => (value != null &&
-                            RegExp(r'[Ͱ-Ͽἀ-῿]')
-                                .hasMatch(value))
+                    (value) =>
+                        (value != null && RegExp(r'[Ͱ-Ͽἀ-῿]').hasMatch(value))
                         ? l10n.validatorRestaurantDescriptionEnLatinOnly
                         : null,
-                    (value) => (value != null &&
+                    (value) =>
+                        (value != null &&
                             value.trim().isNotEmpty &&
-                            !RegExp(r'\p{Script=Latin}', unicode: true)
-                                .hasMatch(value))
+                            !RegExp(
+                              r'\p{Script=Latin}',
+                              unicode: true,
+                            ).hasMatch(value))
                         ? l10n.validatorRestaurantDescriptionEnNoLetter
                         : null,
                   ]),
@@ -235,8 +245,10 @@ class _RestaurantEditScreenState extends State<RestaurantEditScreen> {
                     if (RegExp(r'[a-zA-Z]').hasMatch(value)) {
                       return l10n.validatorRestaurantDescriptionElGreekOnly;
                     }
-                    if (!RegExp(r'\p{Script=Greek}', unicode: true)
-                        .hasMatch(value)) {
+                    if (!RegExp(
+                      r'\p{Script=Greek}',
+                      unicode: true,
+                    ).hasMatch(value)) {
                       return l10n.validatorRestaurantDescriptionElNoLetter;
                     }
                     return null;
@@ -253,7 +265,8 @@ class _RestaurantEditScreenState extends State<RestaurantEditScreen> {
                     (value) => (value == null || value.trim().isEmpty)
                         ? l10n.validatorRestaurantAddressRequired
                         : null,
-                    (value) => (value != null &&
+                    (value) =>
+                        (value != null &&
                             value.isNotEmpty &&
                             !RegExp(r'\p{L}', unicode: true).hasMatch(value))
                         ? l10n.validatorRestaurantAddressNoLetter
@@ -273,10 +286,14 @@ class _RestaurantEditScreenState extends State<RestaurantEditScreen> {
                     (value) => (value == null || value.isEmpty)
                         ? l10n.validatorRestaurantPhoneRequired
                         : null,
-                    FormBuilderValidators.minLength(7,
-                        errorText: l10n.validatorRestaurantPhoneTooShort),
-                    FormBuilderValidators.maxLength(15,
-                        errorText: l10n.validatorRestaurantPhoneTooLong),
+                    FormBuilderValidators.minLength(
+                      7,
+                      errorText: l10n.validatorRestaurantPhoneTooShort,
+                    ),
+                    FormBuilderValidators.maxLength(
+                      15,
+                      errorText: l10n.validatorRestaurantPhoneTooLong,
+                    ),
                   ]),
                 ),
                 const SizedBox(height: 16),
