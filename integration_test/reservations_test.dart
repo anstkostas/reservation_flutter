@@ -6,7 +6,7 @@
 ///   owner resolve reservation (DataTable action button → completed → ActionSuccess snackbar).
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_form_builder/flutter_form_builder.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -72,61 +72,58 @@ void main() {
       ).thenAnswer((_) async => [fakeRestaurant]);
     });
 
-    testWidgets(
-      'cancel reservation: tap card → confirm cancel → success snackbar visible',
-      (tester) async {
-        // Why: verifies the full cancel flow — detail sheet, confirmation dialog,
-        // and ActionSuccess → list refresh are all wired together correctly.
-        //
-        // Set viewport to desktop size: the default test window (~728px) hits the
-        // phone layout path (ListView). ReservationCard uses
-        // CrossAxisAlignment.stretch in a Row, which fails with unbounded height.
-        // Desktop size forces the GridView path where item height is bounded via
-        // childAspectRatio — matching how the card is used on macOS in production.
-        tester.view.physicalSize = const Size(1200, 800);
-        tester.view.devicePixelRatio = 1.0;
-        addTearDown(tester.view.resetPhysicalSize);
-        addTearDown(tester.view.resetDevicePixelRatio);
+    testWidgets('cancel reservation: tap card → confirm cancel → success snackbar visible', (
+      tester,
+    ) async {
+      // Why: verifies the full cancel flow — detail sheet, confirmation dialog,
+      // and ActionSuccess → list refresh are all wired together correctly.
+      //
+      // Set viewport to desktop size: the default test window (~728px) hits the
+      // phone layout path (ListView). ReservationCard uses
+      // CrossAxisAlignment.stretch in a Row, which fails with unbounded height.
+      // Desktop size forces the GridView path where item height is bounded via
+      // childAspectRatio — matching how the card is used on macOS in production.
+      tester.view.physicalSize = const Size(1200, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
-        when(
-          () => mockReservations.getMyReservations(),
-        ).thenAnswer((_) async => [fakeActiveReservation]);
-        when(() => mockReservations.cancel(any())).thenAnswer((_) async {});
+      when(
+        () => mockReservations.getMyReservations(),
+      ).thenAnswer((_) async => [fakeActiveReservation]);
+      when(() => mockReservations.cancel(any())).thenAnswer((_) async {});
 
-        await pumpApp(
-          tester,
-          authRepo: mockAuth,
-          reservationRepo: mockReservations,
-          restaurantRepo: mockRestaurants,
-        );
+      await pumpApp(
+        tester,
+        authRepo: mockAuth,
+        reservationRepo: mockReservations,
+        restaurantRepo: mockRestaurants,
+      );
 
-        // Navigate to reservation history and wait for the card to appear.
-        appRouter.go('/reservations');
-        await pumpUntilFound(tester, find.byType(ReservationCard));
+      // Navigate to reservation history and wait for the card to appear.
+      appRouter.go('/reservations');
+      await pumpUntilFound(tester, find.byType(ReservationCard));
 
-        // Open the detail sheet by tapping the reservation card.
-        await tester.tap(find.byType(ReservationCard).first);
-        await tester.pumpAndSettle();
+      // Open the detail sheet by tapping the reservation card.
+      await tester.tap(find.byType(ReservationCard).first);
+      await tester.pumpAndSettle();
 
-        // Tap Cancel in the view mode — reservationDetailCancelButton = "Cancel"
-        await tester.tap(find.text('Cancel'));
-        await tester.pumpAndSettle();
+      // Tap Cancel in the view mode — reservationDetailCancelButton = "Cancel"
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
 
-        // Confirmation dialog must appear before the action fires.
-        expect(find.byType(AlertDialog), findsOneWidget);
+      // Confirmation dialog must appear before the action fires.
+      expect(find.byType(AlertDialog), findsOneWidget);
 
-        // Confirm the cancel — reservationCancelDialogConfirm = "Cancel reservation"
-        await tester.tap(find.text('Cancel reservation'));
-        await tester.pumpAndSettle();
+      // Confirm the cancel — reservationCancelDialogConfirm = "Cancel reservation"
+      await tester.tap(find.text('Cancel reservation'));
+      await tester.pumpAndSettle();
 
-        // SnackBar from ReservationHistoryScreen BlocConsumer confirms
-        // ActionSuccess was emitted — reservationUpdatedSnackbar = "Reservation updated."
-        expect(find.byType(SnackBar), findsOneWidget);
-        verify(
-          () => mockReservations.cancel(fakeActiveReservation.id),
-        ).called(1);
-      },
-    );
+      // SnackBar from ReservationHistoryScreen BlocConsumer confirms
+      // ActionSuccess was emitted — reservationUpdatedSnackbar = "Reservation updated."
+      expect(find.byType(SnackBar), findsOneWidget);
+      verify(() => mockReservations.cancel(fakeActiveReservation.id)).called(1);
+    });
 
     testWidgets(
       'create reservation: book from restaurant detail → sheet closes on success',

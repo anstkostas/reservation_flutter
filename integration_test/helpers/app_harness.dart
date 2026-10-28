@@ -88,9 +88,12 @@ Future<void> pumpApp(
   // Mirror main.dart: dispatch the startup auth check so AuthBloc leaves
   // AuthInitial and the router evaluates its redirect guard.
   GetIt.instance<AuthBloc>().add(const AuthCheckRequested());
-  await tester.pumpAndSettle();
-  // Force router redirect re-evaluation — needed after GetIt.reset() which
-  // invalidates the GoRouterRefreshStream subscription on the old AuthBloc stream.
+  // Let the (mocked) auth check resolve before refreshing the router.
+  await tester.pump(const Duration(milliseconds: 100));
+  // Force router redirect re-evaluation — appRouter is a global bound to the
+  // FIRST AuthBloc's stream, so after GetIt.reset() it never hears about the new
+  // bloc. This must run before pumpAndSettle: the router is still on /loading
+  // (spinner), which never settles until the redirect fires.
   appRouter.refresh();
   await tester.pumpAndSettle();
 }

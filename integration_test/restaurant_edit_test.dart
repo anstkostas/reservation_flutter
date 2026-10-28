@@ -5,7 +5,7 @@
 ///   submit that triggers backend error → ErrorDisplay shown.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -69,7 +69,7 @@ void main() {
       when(() => mockRestaurants.getAll()).thenAnswer((_) async => []);
     });
 
-    testWidgets('load: navigating to /owner/restaurant shows pre-filled form', (
+    testWidgets('load: navigating to /owner/my-restaurant shows pre-filled form', (
       tester,
     ) async {
       // Why: verifies the fetch-on-mount path — OwnerRestaurantCubit.fetch()
@@ -79,7 +79,7 @@ void main() {
       // Desktop viewport (1200×800) — consistent with other integration tests.
       // Router teardown: appRouter is a global singleton — reset to /loading so
       // pumpApp in the next test redirects cleanly from /loading → /owner,
-      // rather than finding itself already at /owner/restaurant.
+      // rather than finding itself already at /owner/my-restaurant.
       tester.view.physicalSize = const Size(1200, 800);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -98,7 +98,7 @@ void main() {
       );
 
       // push keeps /owner in the stack so Navigator.pop() is always valid.
-      appRouter.push('/owner/restaurant');
+      appRouter.push('/owner/my-restaurant');
       // Wait for 'Save changes' — it lives inside the FormBuilder column, so when
       // it's found the FormBuilder State is guaranteed to be mounted.
       await pumpUntilFound(tester, find.text('Save changes'));
@@ -143,7 +143,7 @@ void main() {
         restaurantRepo: mockRestaurants,
       );
 
-      appRouter.push('/owner/restaurant');
+      appRouter.push('/owner/my-restaurant');
       await pumpUntilFound(tester, find.text('Save changes'));
 
       await tester.tap(find.text('Save changes'));
@@ -157,12 +157,13 @@ void main() {
       verify(() => mockRestaurants.updateOwn(any())).called(1);
     });
 
-    testWidgets('submit error: backend failure shows ErrorDisplay', (
+    testWidgets('submit error: backend failure shows snackbar, form stays', (
       tester,
     ) async {
       // Why: verifies the failure path — updateOwn() throws AppException,
-      // OwnerRestaurantCubit catches it and emits OwnerRestaurantFailure,
-      // buildWhen passes Failure through, and the builder renders ErrorDisplay.
+      // OwnerRestaurantCubit emits OwnerRestaurantUpdateFailure (no field
+      // details), the listener shows the message in a snackbar, and buildWhen
+      // blocks a rebuild so the form stays on screen (not ErrorDisplay).
       tester.view.physicalSize = const Size(1200, 800);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -187,13 +188,15 @@ void main() {
         restaurantRepo: mockRestaurants,
       );
 
-      appRouter.push('/owner/restaurant');
+      appRouter.push('/owner/my-restaurant');
       await pumpUntilFound(tester, find.text('Save changes'));
 
       await tester.tap(find.text('Save changes'));
       await tester.pumpAndSettle();
 
-      expect(find.byType(ErrorDisplay), findsOneWidget);
+      expect(find.text('You do not own any restaurant.'), findsOneWidget);
+      expect(find.byType(ErrorDisplay), findsNothing);
+      expect(find.byType(FormBuilder), findsOneWidget);
     });
 
     testWidgets(
@@ -220,7 +223,7 @@ void main() {
           restaurantRepo: mockRestaurants,
         );
 
-        appRouter.push('/owner/restaurant');
+        appRouter.push('/owner/my-restaurant');
         await pumpUntilFound(tester, find.text('Save changes'));
 
         // Capacity is the 6th (index 5) FormBuilderTextField. '0' fails min(1) —
@@ -267,7 +270,7 @@ void main() {
           restaurantRepo: mockRestaurants,
         );
 
-        appRouter.push('/owner/restaurant');
+        appRouter.push('/owner/my-restaurant');
         await pumpUntilFound(tester, find.byType(ErrorDisplay));
 
         expect(find.byType(ErrorDisplay), findsOneWidget);
