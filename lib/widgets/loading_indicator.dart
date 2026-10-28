@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Reusable centered spinner — drop-in for any loading state.
 class LoadingIndicator extends StatelessWidget {

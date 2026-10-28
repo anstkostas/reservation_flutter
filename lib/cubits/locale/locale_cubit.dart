@@ -7,7 +7,7 @@
 // (the letter 'l', 10 letters, the letter 'n').
 // Same convention as "i18n" for "internationalisation".
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:get_it/get_it.dart';
 import 'package:shared_preferences/shared_preferences.dart';

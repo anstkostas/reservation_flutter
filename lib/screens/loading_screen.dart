@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Shown during [AuthInitial] while the app restores the session from cookie.
 /// Prevents a flash of the login screen for already-authenticated users.

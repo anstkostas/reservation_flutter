@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'package:antigravity_client/constants/error_codes.dart';
 import 'package:antigravity_client/l10n/app_localizations.dart';
