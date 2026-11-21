@@ -644,6 +644,10 @@
   "@restaurantEditSaveButton": {
     "description": "Submit button on the restaurant edit form"
   },
+  "restaurantEditCancelButton": "Cancel",
+  "@restaurantEditCancelButton": {
+    "description": "Cancel button on the restaurant edit form"
+  },
   "restaurantEditSuccessSnackbar": "Restaurant updated.",
   "@restaurantEditSuccessSnackbar": {
     "description": "Snackbar message shown after the restaurant is successfully updated"

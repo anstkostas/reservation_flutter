@@ -643,6 +643,10 @@
   "@restaurantEditSaveButton": {
     "description": "Submit button on the restaurant edit form"
   },
+  "restaurantEditCancelButton": "Ακύρωση",
+  "@restaurantEditCancelButton": {
+    "description": "Cancel button on the restaurant edit form"
+  },
   "restaurantEditSuccessSnackbar": "Το εστιατόριο ενημερώθηκε.",
   "@restaurantEditSuccessSnackbar": {
     "description": "Snackbar message shown after the restaurant is successfully updated"

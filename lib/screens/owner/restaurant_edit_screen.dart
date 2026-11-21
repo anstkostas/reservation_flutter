@@ -45,6 +45,16 @@ class _RestaurantEditScreenState extends State<RestaurantEditScreen> {
     context.read<OwnerRestaurantCubit>().fetch();
   }
 
+  // pop() throws when the screen was opened via go()/deep link (empty stack),
+  // so fall back to the dashboard.
+  void _leave(BuildContext context) {
+    if (context.canPop()) {
+      context.pop();
+    } else {
+      context.go('/owner/dashboard');
+    }
+  }
+
   void _submit() {
     if (!(_formKey.currentState?.saveAndValidate() ?? false)) return;
     setState(() => _isSubmitting = true);
@@ -84,7 +94,7 @@ class _RestaurantEditScreenState extends State<RestaurantEditScreen> {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(content: Text(l10n.restaurantEditSuccessSnackbar)),
             );
-            context.pop();
+            _leave(context);
           } else if (state is OwnerRestaurantUpdateFailure) {
             setState(() => _isSubmitting = false);
             final details = state.details;
@@ -321,6 +331,14 @@ class _RestaurantEditScreenState extends State<RestaurantEditScreen> {
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
                         : Text(l10n.restaurantEditSaveButton),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton(
+                    onPressed: _isSubmitting ? null : () => _leave(context),
+                    child: Text(l10n.restaurantEditCancelButton),
                   ),
                 ),
               ],

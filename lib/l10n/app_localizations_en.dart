@@ -494,6 +494,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get restaurantEditSaveButton => 'Save changes';
 
   @override
+  String get restaurantEditCancelButton => 'Cancel';
+
+  @override
   String get restaurantEditSuccessSnackbar => 'Restaurant updated.';
 
   @override

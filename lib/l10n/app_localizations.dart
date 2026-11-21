@@ -992,6 +992,12 @@ abstract class AppLocalizations {
   /// **'Save changes'**
   String get restaurantEditSaveButton;
 
+  /// Cancel button on the restaurant edit form
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get restaurantEditCancelButton;
+
   /// Snackbar message shown after the restaurant is successfully updated
   ///
   /// In en, this message translates to:
