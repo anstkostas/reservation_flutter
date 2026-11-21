@@ -220,11 +220,11 @@ class _SignupScreenState extends State<SignupScreen> {
             padding: EdgeInsets.symmetric(vertical: 8),
             child: Center(child: CircularProgressIndicator()),
           ),
-          UnownedFailure(:final message) => Column(
+          UnownedFailure(:final message, :final code) => Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                message,
+                resolveErrorMessage(context, message: message, code: code),
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
               TextButton(

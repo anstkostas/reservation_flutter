@@ -17,7 +17,7 @@ class UnownedRestaurantCubit extends Cubit<UnownedRestaurantState> {
 
   /// Fetches all unowned restaurants and emits [UnownedLoaded] on success.
   ///
-  /// Emits [UnownedFailure] with the error message if the request fails.
+  /// Emits [UnownedFailure] with the error message and code if the request fails.
   Future<void> fetchUnowned() async {
     emit(const UnownedLoading());
     try {
@@ -26,7 +26,7 @@ class UnownedRestaurantCubit extends Cubit<UnownedRestaurantState> {
       emit(UnownedLoaded(restaurants));
     } on AppException catch (e) {
       if (isClosed) return;
-      emit(UnownedFailure(e.message));
+      emit(UnownedFailure(e.message, code: e.code));
     }
   }
 }
