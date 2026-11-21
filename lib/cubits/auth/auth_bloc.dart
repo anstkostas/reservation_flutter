@@ -1,4 +1,5 @@
 import 'package:bloc/bloc.dart';
+import 'package:bloc_concurrency/bloc_concurrency.dart';
 import 'package:equatable/equatable.dart';
 
 import 'package:antigravity_client/models/models.dart';
@@ -22,10 +23,11 @@ part 'auth_state.dart';
 /// without any individual Cubit needing to know about auth. The event model
 /// makes the external trigger explicit and visible in BLoC DevTools.
 ///
-/// A secondary advantage matters here specifically: BLoC's internal event
-/// queue serializes handlers, so a user-tapped logout and an interceptor-
-/// dispatched logout can't run [_onLogoutRequested] concurrently. With a
-/// Cubit, two concurrent `logout()` calls would interleave their awaits.
+/// A secondary advantage matters here specifically: the logout handler is
+/// registered with `sequential()` (bloc_concurrency), so a user-tapped logout
+/// and an interceptor-dispatched logout can't run [_onLogoutRequested]
+/// concurrently. Without it, bloc >=8 runs handlers concurrently by default —
+/// and with a Cubit, two concurrent `logout()` calls would interleave their awaits.
 ///
 /// ## Event → State transitions
 
@@ -47,7 +49,9 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     on<AuthCheckRequested>(_onCheckRequested);
     on<AuthLoginRequested>(_onLoginRequested);
     on<AuthSignupRequested>(_onSignupRequested);
-    on<AuthLogoutRequested>(_onLogoutRequested);
+    // bloc >=8 runs handlers concurrently by default. Logout is dispatched from
+    // two independent sources (user tap + Dio 401 interceptor), so queue it.
+    on<AuthLogoutRequested>(_onLogoutRequested, transformer: sequential());
   }
 
   final AuthRepository _repository;

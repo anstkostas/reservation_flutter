@@ -25,7 +25,8 @@ sealed class AuthEvent extends Equatable {
 /// [AuthBloc] calls [AuthRepository.getMe]:
 /// - Success → emits [AuthAuthenticated]
 /// - 401 (no session) → emits [AuthUnauthenticated] (expected, not an error)
-/// - Other error → emits [AuthFailure]
+/// - Other [AppException] (network, 404, etc.) → also emits
+///   [AuthUnauthenticated] — [AuthFailure] is reserved for login/signup errors
 final class AuthCheckRequested extends AuthEvent {
   const AuthCheckRequested();
 
