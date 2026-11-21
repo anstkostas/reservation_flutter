@@ -2,7 +2,9 @@
 /// Type: integration (repository layer mocked via pumpApp harness).
 /// Covers: load → pre-filled form visible;
 ///   submit valid update → success snackbar shown + screen popped;
-///   submit that triggers backend error → ErrorDisplay shown.
+///   submit that triggers backend error → ErrorDisplay shown;
+///   Cancel with a back stack → pops exactly one level (not a go to the dashboard), nothing saved;
+///   Cancel on a go()-entered route (empty stack) → falls back to /owner/dashboard.
 library;
 
 import 'package:material_ui/material_ui.dart';
@@ -286,6 +288,95 @@ void main() {
 
         expect(find.text('Save changes'), findsOneWidget);
         verify(() => mockRestaurants.getOwn()).called(2);
+      },
+    );
+
+    testWidgets('cancel with a back stack: pops exactly one level, nothing saved', (
+      tester,
+    ) async {
+      // Why: verifies the Cancel button pops when the stack allows it. The edit
+      // route is pushed TWICE so pop() and go('/owner/dashboard') are
+      // distinguishable: one Cancel must land on the first edit screen (pop),
+      // not on the dashboard (go). A second Cancel then reaches the dashboard.
+      tester.view.physicalSize = const Size(1200, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(() => appRouter.go('/loading'));
+
+      when(
+        () => mockRestaurants.getOwn(),
+      ).thenAnswer((_) async => fakeRestaurantPrivate);
+
+      await pumpApp(
+        tester,
+        authRepo: mockAuth,
+        reservationRepo: mockReservations,
+        restaurantRepo: mockRestaurants,
+      );
+
+      // Stack: dashboard → edit → edit. The covered route is offstage, so only
+      // the top edit screen is matched by find.
+      appRouter.push('/owner/my-restaurant');
+      await pumpUntilFound(tester, find.text('Save changes'));
+      appRouter.push('/owner/my-restaurant');
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+
+      // Popped one level only: still on an edit screen, not the dashboard.
+      // Asserted via the widget tree — currentConfiguration.uri is not
+      // reliable for imperatively pushed routes after a pop.
+      expect(find.text('Save changes'), findsOneWidget);
+
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(FormBuilder), findsNothing);
+      expect(
+        appRouter.routerDelegate.currentConfiguration.uri.path,
+        '/owner/dashboard',
+      );
+      verifyNever(() => mockRestaurants.updateOwn(any()));
+    });
+
+    testWidgets(
+      'cancel on a go()-entered route: falls back to /owner/dashboard',
+      (tester) async {
+        // Why: verifies _leave()'s fallback — per its dartdoc, pop() throws
+        // when the screen was opened via go()/a deep link (empty stack), so
+        // Cancel must navigate to the dashboard instead. go() replaces the
+        // stack with the single edit route, so canPop() is false.
+        tester.view.physicalSize = const Size(1200, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(() => appRouter.go('/loading'));
+
+        when(
+          () => mockRestaurants.getOwn(),
+        ).thenAnswer((_) async => fakeRestaurantPrivate);
+
+        await pumpApp(
+          tester,
+          authRepo: mockAuth,
+          reservationRepo: mockReservations,
+          restaurantRepo: mockRestaurants,
+        );
+
+        appRouter.go('/owner/my-restaurant');
+        await pumpUntilFound(tester, find.text('Save changes'));
+
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(FormBuilder), findsNothing);
+        expect(
+          appRouter.routerDelegate.currentConfiguration.uri.path,
+          '/owner/dashboard',
+        );
+        verifyNever(() => mockRestaurants.updateOwn(any()));
       },
     );
   });
