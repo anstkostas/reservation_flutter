@@ -18,8 +18,9 @@ class AuthService {
 
   /// POST [ApiConstants.login] with [request] as the request body.
   ///
-  /// Returns the raw `data` field from the response envelope:
-  /// `{ "user": {...}, "token": "..." }`.
+  /// Returns the raw `data` field from the response envelope — the user object
+  /// (`id`, `firstname`, `lastname`, `email`, `role`). Auth tokens are set as
+  /// httpOnly cookies and never appear in the body.
   ///
   /// Throws [AppException] on any API or network error.
   Future<Map<String, dynamic>> login(LoginRequest request) async {
@@ -40,8 +41,9 @@ class AuthService {
 
   /// POST [ApiConstants.signup] with [request] as the request body.
   ///
-  /// Returns the raw `data` field from the response envelope:
-  /// `{ "user": {...}, "token": "..." }`.
+  /// Returns the raw `data` field from the response envelope — the user object
+  /// (`id`, `firstname`, `lastname`, `email`, `role`). Auth tokens are set as
+  /// httpOnly cookies and never appear in the body.
   ///
   /// Throws [AppException] on any API or network error.
   Future<Map<String, dynamic>> signup(SignupRequest request) async {
