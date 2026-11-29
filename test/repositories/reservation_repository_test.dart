@@ -1,14 +1,16 @@
 /// Unit tests for ReservationRepository.
 /// Type: unit (ReservationService mocked with mocktail).
-/// Covers: getMyReservations — customer-view JSON → ReservationModel (restaurant
-///   fields populated, customer null), empty list; getOwnerReservations —
-///   owner-view JSON → customer UserSummary populated, restaurant fields null,
-///   API 'no-show' → ReservationStatus.noShow; create — restaurantId passed
+/// Covers: getMyReservationsPage — customer-view JSON → ReservationModel
+///   (restaurant fields populated, customer null) inside a PagedResult with
+///   PageMeta, empty page, view/cursor/limit forwarded; getOwnerReservationsPage
+///   — owner-view JSON → customer UserSummary populated, restaurant fields null,
+///   API 'no-show' → ReservationStatus.noShow, view/search/cursor/limit
+///   forwarded; create — restaurantId passed
 ///   separately + CreateReservationRequest(scheduledAt, people), result mapped;
 ///   update — id + UpdateReservationRequest (unset field stays null), result
 ///   mapped; cancel — forwards id; resolve — id + ResolveReservationRequest(status),
 ///   result mapped; every method lets the service's AppException propagate
-///   unchanged; getMyReservations rethrows UnauthorizedException unchanged.
+///   unchanged; getMyReservationsPage rethrows UnauthorizedException unchanged.
 /// Not yet covered: none.
 /// Possible expansions: malformed payloads (unknown status string → ArgumentError,
 ///   missing required field → TypeError); UnauthorizedException on the other methods.
@@ -18,6 +20,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
 import 'package:antigravity_client/constants/reservation_status.dart';
+import 'package:antigravity_client/constants/reservation_view.dart';
 import 'package:antigravity_client/models/models.dart';
 import 'package:antigravity_client/repositories/reservation_repository.dart';
 import 'package:antigravity_client/services/reservation_service.dart';
@@ -111,58 +114,169 @@ void main() {
     code: 'VALIDATION_ERROR',
   );
 
-  group('getMyReservations', () {
-    test('maps customer-view JSON — restaurant fields set, customer null', () async {
+  // Wire shape of `meta` (paginationDTO.ts PageMeta).
+  const metaJson = <String, dynamic>{
+    'nextCursor': 'cursor-2',
+    'hasMore': true,
+    'total': 7,
+  };
+  const meta = PageMeta(nextCursor: 'cursor-2', hasMore: true, total: 7);
+
+  group('getMyReservationsPage', () {
+    test(
+      'maps customer-view JSON — restaurant fields set, customer null — and meta',
+      () async {
+        when(
+          () => service.getMyReservationsPage(
+            view: ReservationView.upcoming,
+            limit: 50,
+          ),
+        ).thenAnswer((_) async => (items: [customerViewJson], meta: metaJson));
+
+        final page = await repo.getMyReservationsPage(
+          view: ReservationView.upcoming,
+          limit: 50,
+        );
+
+        expect(page, PagedResult(items: [customerViewModel], meta: meta));
+        expect(page.items.single.customer, isNull);
+      },
+    );
+
+    test('forwards view, cursor and limit to the service', () async {
       when(
-        () => service.getMyReservations(),
-      ).thenAnswer((_) async => [customerViewJson]);
+        () => service.getMyReservationsPage(
+          view: ReservationView.history,
+          cursor: 'cursor-2',
+          limit: 50,
+        ),
+      ).thenAnswer((_) async => (items: <dynamic>[], meta: metaJson));
 
-      final result = await repo.getMyReservations();
+      await repo.getMyReservationsPage(
+        view: ReservationView.history,
+        cursor: 'cursor-2',
+        limit: 50,
+      );
 
-      expect(result, [customerViewModel]);
-      expect(result.single.customer, isNull);
+      verify(
+        () => service.getMyReservationsPage(
+          view: ReservationView.history,
+          cursor: 'cursor-2',
+          limit: 50,
+        ),
+      ).called(1);
     });
 
-    test('returns an empty list when the service returns none', () async {
-      when(() => service.getMyReservations()).thenAnswer((_) async => <dynamic>[]);
+    test('returns an empty item list when the page has none', () async {
+      when(
+        () => service.getMyReservationsPage(
+          view: ReservationView.upcoming,
+          limit: 50,
+        ),
+      ).thenAnswer((_) async => (items: <dynamic>[], meta: metaJson));
 
-      expect(await repo.getMyReservations(), isEmpty);
+      final page = await repo.getMyReservationsPage(
+        view: ReservationView.upcoming,
+        limit: 50,
+      );
+
+      expect(page.items, isEmpty);
     });
 
     test('lets the service AppException propagate unchanged', () {
-      when(() => service.getMyReservations()).thenThrow(apiError);
+      when(
+        () => service.getMyReservationsPage(
+          view: ReservationView.upcoming,
+          limit: 50,
+        ),
+      ).thenThrow(apiError);
 
-      expect(repo.getMyReservations(), throwsA(same(apiError)));
+      expect(
+        repo.getMyReservationsPage(view: ReservationView.upcoming, limit: 50),
+        throwsA(same(apiError)),
+      );
     });
 
     test('rethrows UnauthorizedException unchanged', () {
       const unauthorized = UnauthorizedException();
-      when(() => service.getMyReservations()).thenThrow(unauthorized);
+      when(
+        () => service.getMyReservationsPage(
+          view: ReservationView.upcoming,
+          limit: 50,
+        ),
+      ).thenThrow(unauthorized);
 
-      expect(repo.getMyReservations(), throwsA(same(unauthorized)));
+      expect(
+        repo.getMyReservationsPage(view: ReservationView.upcoming, limit: 50),
+        throwsA(same(unauthorized)),
+      );
     });
   });
 
-  group('getOwnerReservations', () {
+  group('getOwnerReservationsPage', () {
     test(
       'maps owner-view JSON — customer summary set, restaurant fields null, no-show → noShow',
       () async {
         when(
-          () => service.getOwnerReservations(),
-        ).thenAnswer((_) async => [ownerViewJson]);
+          () => service.getOwnerReservationsPage(
+            view: ReservationView.history,
+            limit: 50,
+          ),
+        ).thenAnswer((_) async => (items: [ownerViewJson], meta: metaJson));
 
-        final result = await repo.getOwnerReservations();
+        final page = await repo.getOwnerReservationsPage(
+          view: ReservationView.history,
+          limit: 50,
+        );
 
-        expect(result, [ownerViewModel]);
-        expect(result.single.status, ReservationStatus.noShow);
-        expect(result.single.restaurantName, isNull);
+        expect(page, PagedResult(items: [ownerViewModel], meta: meta));
+        expect(page.items.single.status, ReservationStatus.noShow);
+        expect(page.items.single.restaurantName, isNull);
       },
     );
 
-    test('lets the service AppException propagate unchanged', () {
-      when(() => service.getOwnerReservations()).thenThrow(apiError);
+    test('forwards view, search, cursor and limit to the service', () async {
+      when(
+        () => service.getOwnerReservationsPage(
+          view: ReservationView.upcoming,
+          search: 'maria',
+          cursor: 'cursor-2',
+          limit: 50,
+        ),
+      ).thenAnswer((_) async => (items: <dynamic>[], meta: metaJson));
 
-      expect(repo.getOwnerReservations(), throwsA(same(apiError)));
+      await repo.getOwnerReservationsPage(
+        view: ReservationView.upcoming,
+        search: 'maria',
+        cursor: 'cursor-2',
+        limit: 50,
+      );
+
+      verify(
+        () => service.getOwnerReservationsPage(
+          view: ReservationView.upcoming,
+          search: 'maria',
+          cursor: 'cursor-2',
+          limit: 50,
+        ),
+      ).called(1);
+    });
+
+    test('lets the service AppException propagate unchanged', () {
+      when(
+        () => service.getOwnerReservationsPage(
+          view: ReservationView.upcoming,
+          limit: 50,
+        ),
+      ).thenThrow(apiError);
+
+      expect(
+        repo.getOwnerReservationsPage(
+          view: ReservationView.upcoming,
+          limit: 50,
+        ),
+        throwsA(same(apiError)),
+      );
     });
   });
 
@@ -226,19 +340,22 @@ void main() {
       },
     );
 
-    test('leaves an unset field null in the request (partial update)', () async {
-      when(
-        () => service.update(any(), any()),
-      ).thenAnswer((_) async => customerViewJson);
+    test(
+      'leaves an unset field null in the request (partial update)',
+      () async {
+        when(
+          () => service.update(any(), any()),
+        ).thenAnswer((_) async => customerViewJson);
 
-      await repo.update(id: 'res1', people: 6);
+        await repo.update(id: 'res1', people: 6);
 
-      final request =
-          verify(() => service.update(any(), captureAny())).captured.single
-              as UpdateReservationRequest;
-      expect(request.people, 6);
-      expect(request.scheduledAt, isNull);
-    });
+        final request =
+            verify(() => service.update(any(), captureAny())).captured.single
+                as UpdateReservationRequest;
+        expect(request.people, 6);
+        expect(request.scheduledAt, isNull);
+      },
+    );
 
     test('lets the service AppException propagate unchanged', () {
       when(() => service.update(any(), any())).thenThrow(apiError);
@@ -260,7 +377,9 @@ void main() {
     // synchronous thenThrow would escape before expect() sees a Future. The
     // real service is async — its errors arrive as a failed Future, so stub that.
     test('lets the service AppException propagate unchanged', () {
-      when(() => service.cancel('res1')).thenAnswer((_) async => throw apiError);
+      when(
+        () => service.cancel('res1'),
+      ).thenAnswer((_) async => throw apiError);
 
       expect(repo.cancel('res1'), throwsA(same(apiError)));
     });

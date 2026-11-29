@@ -21,14 +21,51 @@ final class CustomerReservationLoading extends CustomerReservationState {
   List<Object?> get props => [];
 }
 
-/// Reservations were fetched successfully.
+/// The first page of both tabs was fetched successfully.
+///
+/// Each tab is its own server-filtered [PagedList]. Loading further pages
+/// stays in this state — the slice carries the `isLoadingMore` /
+/// `loadMoreFailed` flags.
 final class CustomerReservationLoaded extends CustomerReservationState {
-  const CustomerReservationLoaded(this.reservations);
+  const CustomerReservationLoaded({
+    required this.upcoming,
+    required this.history,
+  });
 
-  final List<ReservationModel> reservations;
+  /// Active reservations (incl. past unresolved ones), soonest first.
+  final PagedList<ReservationModel> upcoming;
+
+  /// Canceled / completed / no-show reservations, newest first.
+  final PagedList<ReservationModel> history;
+
+  /// The slice backing the [view] tab.
+  PagedList<ReservationModel> slice(ReservationView view) {
+    return switch (view) {
+      ReservationView.upcoming => upcoming,
+      ReservationView.history => history,
+    };
+  }
+
+  /// A copy with the [view] tab's slice replaced by [slice]; the other
+  /// slice is kept as the same instance.
+  CustomerReservationLoaded withSlice(
+    ReservationView view,
+    PagedList<ReservationModel> slice,
+  ) {
+    return switch (view) {
+      ReservationView.upcoming => CustomerReservationLoaded(
+        upcoming: slice,
+        history: history,
+      ),
+      ReservationView.history => CustomerReservationLoaded(
+        upcoming: upcoming,
+        history: slice,
+      ),
+    };
+  }
 
   @override
-  List<Object?> get props => [reservations];
+  List<Object?> get props => [upcoming, history];
 }
 
 /// A create, update, or cancel mutation completed successfully.

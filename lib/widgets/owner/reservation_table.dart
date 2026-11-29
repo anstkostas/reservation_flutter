@@ -3,9 +3,11 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 
 import 'package:antigravity_client/constants/reservation_status.dart';
+import 'package:antigravity_client/constants/reservation_view.dart';
 import 'package:antigravity_client/cubits/reservations/owner/owner_reservation_cubit.dart';
 import 'package:antigravity_client/l10n/app_localizations.dart';
 import 'package:antigravity_client/models/models.dart';
+import 'package:antigravity_client/widgets/infinite_scroll_listener.dart';
 import 'package:antigravity_client/widgets/reservations/reservation_status_badge.dart';
 
 /// Desktop/tablet table view of the owner's reservations.
@@ -14,14 +16,23 @@ import 'package:antigravity_client/widgets/reservations/reservation_status_badge
 /// People, Status, and (optionally) Actions. [showActions] is false on the
 /// History tab. Action buttons are only enabled once [_canUpdate] returns true
 /// — i.e. the reservation's scheduled time has passed.
+///
+/// Infinitely scrolled: nearing the end calls
+/// [OwnerReservationCubit.loadMore] for [view]; a footer row shows the
+/// loading spinner or a retry button.
 class ReservationTable extends StatelessWidget {
   const ReservationTable({
     super.key,
     required this.reservations,
+    required this.view,
     required this.showActions,
   });
 
-  final List<ReservationModel> reservations;
+  /// The tab's slice — server-filtered, server-sorted, server-searched.
+  final PagedList<ReservationModel> reservations;
+
+  /// Which tab this table renders — passed back to `loadMore`.
+  final ReservationView view;
   final bool showActions;
 
   /// Returns true when the scheduled time has arrived or passed.
@@ -31,7 +42,7 @@ class ReservationTable extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
 
-    if (reservations.isEmpty) {
+    if (reservations.items.isEmpty) {
       return Center(
         child: Text(
           l10n.ownerDashboardNoReservations,
@@ -44,28 +55,49 @@ class ReservationTable extends StatelessWidget {
       );
     }
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: DataTable(
-        columnSpacing: 20,
-        horizontalMargin: 16,
-        columns: [
-          DataColumn(
-            label: SizedBox(
-              width: 160,
-              child: Text(l10n.ownerTableColumnCustomer),
+    final cubit = context.read<OwnerReservationCubit>();
+
+    return InfiniteScrollListener(
+      enabled: reservations.canLoadMore,
+      onLoadMore: () => cubit.loadMore(view),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Column(
+          // stretch keeps the DataTable at full width, as before the footer
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DataTable(
+              columnSpacing: 20,
+              horizontalMargin: 16,
+              columns: [
+                DataColumn(
+                  label: SizedBox(
+                    width: 160,
+                    child: Text(l10n.ownerTableColumnCustomer),
+                  ),
+                ),
+                DataColumn(
+                  label: SizedBox(
+                    width: 110,
+                    child: Text(l10n.ownerTableColumnDate),
+                  ),
+                ),
+                DataColumn(label: Text(l10n.ownerTableColumnTime)),
+                DataColumn(label: Text(l10n.ownerTableColumnPeople)),
+                DataColumn(label: Text(l10n.ownerTableColumnStatus)),
+                if (showActions)
+                  DataColumn(label: Text(l10n.ownerTableColumnActions)),
+              ],
+              rows: reservations.items
+                  .map((r) => _buildRow(context, r))
+                  .toList(),
             ),
-          ),
-          DataColumn(
-            label: SizedBox(width: 110, child: Text(l10n.ownerTableColumnDate)),
-          ),
-          DataColumn(label: Text(l10n.ownerTableColumnTime)),
-          DataColumn(label: Text(l10n.ownerTableColumnPeople)),
-          DataColumn(label: Text(l10n.ownerTableColumnStatus)),
-          if (showActions)
-            DataColumn(label: Text(l10n.ownerTableColumnActions)),
-        ],
-        rows: reservations.map((r) => _buildRow(context, r)).toList(),
+            LoadMoreFooter(
+              list: reservations,
+              onRetry: () => cubit.loadMore(view),
+            ),
+          ],
+        ),
       ),
     );
   }

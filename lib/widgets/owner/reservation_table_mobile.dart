@@ -3,9 +3,11 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 
 import 'package:antigravity_client/constants/reservation_status.dart';
+import 'package:antigravity_client/constants/reservation_view.dart';
 import 'package:antigravity_client/cubits/reservations/owner/owner_reservation_cubit.dart';
 import 'package:antigravity_client/l10n/app_localizations.dart';
 import 'package:antigravity_client/models/models.dart';
+import 'package:antigravity_client/widgets/infinite_scroll_listener.dart';
 import 'package:antigravity_client/widgets/reservations/reservation_status_badge.dart';
 
 /// Mobile card list view of the owner's reservations.
@@ -13,14 +15,23 @@ import 'package:antigravity_client/widgets/reservations/reservation_status_badge
 /// Renders a [ListView] of cards. Each card shows customer name + email,
 /// date, time, people (as icon chips), status badge, and — when [showActions]
 /// is true and the scheduled time has passed — inline Complete / No-show buttons.
+///
+/// Infinitely scrolled: nearing the end calls
+/// [OwnerReservationCubit.loadMore] for [view]; the last row shows the
+/// loading spinner or a retry button.
 class ReservationTableMobile extends StatelessWidget {
   const ReservationTableMobile({
     super.key,
     required this.reservations,
+    required this.view,
     required this.showActions,
   });
 
-  final List<ReservationModel> reservations;
+  /// The tab's slice — server-filtered, server-sorted, server-searched.
+  final PagedList<ReservationModel> reservations;
+
+  /// Which tab this list renders — passed back to `loadMore`.
+  final ReservationView view;
   final bool showActions;
 
   /// Returns true when the scheduled time has arrived or passed.
@@ -28,7 +39,8 @@ class ReservationTableMobile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (reservations.isEmpty) {
+    final items = reservations.items;
+    if (items.isEmpty) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(32),
@@ -59,11 +71,26 @@ class ReservationTableMobile extends StatelessWidget {
       );
     }
 
-    return ListView.separated(
-      padding: const EdgeInsets.all(16),
-      itemCount: reservations.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 8),
-      itemBuilder: (context, index) => _buildCard(context, reservations[index]),
+    final cubit = context.read<OwnerReservationCubit>();
+
+    return InfiniteScrollListener(
+      enabled: reservations.canLoadMore,
+      onLoadMore: () => cubit.loadMore(view),
+      child: ListView.separated(
+        padding: const EdgeInsets.all(16),
+        // +1 for the load-more footer as the last row.
+        itemCount: items.length + 1,
+        separatorBuilder: (_, _) => const SizedBox(height: 8),
+        itemBuilder: (context, index) {
+          if (index == items.length) {
+            return LoadMoreFooter(
+              list: reservations,
+              onRetry: () => cubit.loadMore(view),
+            );
+          }
+          return _buildCard(context, items[index]);
+        },
+      ),
     );
   }
 

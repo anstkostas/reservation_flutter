@@ -1,4 +1,7 @@
 export 'app_exception.dart';
+export 'page_meta.dart';
+export 'paged_list.dart';
+export 'paged_result.dart';
 export 'user_model.dart';
 export 'user_summary.dart';
 export 'restaurant_model.dart';

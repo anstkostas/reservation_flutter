@@ -746,6 +746,18 @@ abstract class AppLocalizations {
   /// **'Retry'**
   String get errorRetry;
 
+  /// Accessibility label of the spinner shown at the bottom of a list while the next page loads
+  ///
+  /// In en, this message translates to:
+  /// **'Loading more…'**
+  String get listLoadingMore;
+
+  /// Message at the bottom of a list when loading the next page failed; shown above a Retry button
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load more.'**
+  String get listLoadMoreFailed;
+
   /// Form validation error shown when the email field is empty
   ///
   /// In en, this message translates to:

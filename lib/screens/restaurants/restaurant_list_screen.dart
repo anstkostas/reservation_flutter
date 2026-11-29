@@ -9,13 +9,15 @@ import 'package:antigravity_client/l10n/app_localizations.dart';
 import 'package:antigravity_client/models/models.dart';
 import 'package:antigravity_client/utils/error_resolver.dart';
 import 'package:antigravity_client/widgets/error_display.dart';
+import 'package:antigravity_client/widgets/infinite_scroll_listener.dart';
 import 'package:antigravity_client/widgets/loading_indicator.dart';
 import 'package:antigravity_client/layouts/app_navbar.dart';
 import 'package:antigravity_client/widgets/restaurants/restaurant_card.dart';
 
-/// Displays all restaurants in a responsive grid.
+/// Displays restaurants in a responsive, infinitely scrolled grid.
 ///
-/// Calls [RestaurantListCubit.fetchAll] on mount.
+/// Calls [RestaurantListCubit.fetchFirstPage] on mount and on locale change;
+/// further pages load as the user nears the end of the grid.
 class RestaurantListScreen extends StatefulWidget {
   const RestaurantListScreen({super.key});
 
@@ -27,7 +29,7 @@ class _RestaurantListScreenState extends State<RestaurantListScreen> {
   @override
   void initState() {
     super.initState();
-    context.read<RestaurantListCubit>().fetchAll();
+    context.read<RestaurantListCubit>().fetchFirstPage();
   }
 
   @override
@@ -36,7 +38,9 @@ class _RestaurantListScreenState extends State<RestaurantListScreen> {
       appBar: const AppNavbar(),
       body: BlocListener<LocaleCubit, Locale>(
         listener: (context, locale) {
-          context.read<RestaurantListCubit>().fetchAll();
+          // Descriptions are localised server-side (Accept-Language) — the
+          // loaded pages are stale, so restart from the first page.
+          context.read<RestaurantListCubit>().fetchFirstPage();
         },
         child: BlocBuilder<RestaurantListCubit, RestaurantListState>(
           builder: (context, state) {
@@ -50,10 +54,11 @@ class _RestaurantListScreenState extends State<RestaurantListScreen> {
                     message: message,
                     code: code,
                   ),
-                  onRetry: () => context.read<RestaurantListCubit>().fetchAll(),
+                  onRetry: () =>
+                      context.read<RestaurantListCubit>().fetchFirstPage(),
                 ),
               RestaurantListLoaded(:final restaurants)
-                  when restaurants.isEmpty =>
+                  when restaurants.items.isEmpty =>
                 Center(
                   child: Text(
                     AppLocalizations.of(context)!.restaurantListEmpty,
@@ -69,7 +74,8 @@ class _RestaurantListScreenState extends State<RestaurantListScreen> {
     );
   }
 
-  Widget _buildContent(List<RestaurantModel> restaurants) {
+  Widget _buildContent(PagedList<RestaurantModel> restaurants) {
+    final cubit = context.read<RestaurantListCubit>();
     final width = MediaQuery.sizeOf(context).width;
     // Same centering thresholds as ContainerBody — translates the max-width
     // constraint into symmetric padding so the scrollbar can stay full-width.
@@ -82,24 +88,34 @@ class _RestaurantListScreenState extends State<RestaurantListScreen> {
         ? ((width - maxWidth) / 2).clamp(0.0, double.infinity) + 16.0
         : 16.0;
 
-    return CustomScrollView(
-      slivers: [
-        SliverPadding(
-          padding: EdgeInsets.fromLTRB(hPadding, 24, hPadding, 8),
-          sliver: SliverToBoxAdapter(
-            child: Text(
-              AppLocalizations.of(context)!.restaurantListTitle,
-              style: Theme.of(
-                context,
-              ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
+    return InfiniteScrollListener(
+      enabled: restaurants.canLoadMore,
+      onLoadMore: cubit.loadMore,
+      child: CustomScrollView(
+        slivers: [
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(hPadding, 24, hPadding, 8),
+            sliver: SliverToBoxAdapter(
+              child: Text(
+                AppLocalizations.of(context)!.restaurantListTitle,
+                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
             ),
           ),
-        ),
-        SliverPadding(
-          padding: EdgeInsets.symmetric(horizontal: hPadding, vertical: 16),
-          sliver: _buildGrid(restaurants),
-        ),
-      ],
+          SliverPadding(
+            padding: EdgeInsets.symmetric(horizontal: hPadding, vertical: 16),
+            sliver: _buildGrid(restaurants.items),
+          ),
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(hPadding, 0, hPadding, 16),
+            sliver: SliverToBoxAdapter(
+              child: LoadMoreFooter(list: restaurants, onRetry: cubit.loadMore),
+            ),
+          ),
+        ],
+      ),
     );
   }
 

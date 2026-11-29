@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:logger/logger.dart';
 
 import 'package:antigravity_client/constants/api_constants.dart';
+import 'package:antigravity_client/constants/reservation_view.dart';
 import 'package:antigravity_client/models/app_exception.dart';
 import 'package:antigravity_client/models/requests/requests.dart';
 import 'dio_client.dart';
@@ -16,16 +17,33 @@ class ReservationService {
   final DioClient _client;
   final Logger _logger = Logger();
 
-  /// GET [ApiConstants.myReservations] and return the raw reservation list
-  /// for the currently authenticated customer.
+  /// GET [ApiConstants.myReservations] for one page of [limit] reservations of
+  /// the authenticated customer, filtered and sorted server-side by [view].
+  /// Pass the previous page's `meta.nextCursor` as [cursor] for the next page.
   ///
+  /// Returns the raw `data` list and the raw `meta` map of the paginated envelope.
   /// Throws [AppException] on any API or network error.
-  Future<List<dynamic>> getMyReservations() async {
+  Future<({List<dynamic> items, Map<String, dynamic> meta})>
+  getMyReservationsPage({
+    required ReservationView view,
+    String? cursor,
+    required int limit,
+  }) async {
     try {
-      final response = await _client.dio.get(ApiConstants.myReservations);
-      return response.data['data'] as List<dynamic>;
+      final response = await _client.dio.get(
+        ApiConstants.myReservations,
+        queryParameters: {
+          'view': view.apiValue,
+          'limit': limit,
+          'cursor': ?cursor,
+        },
+      );
+      return (
+        items: response.data['data'] as List<dynamic>,
+        meta: response.data['meta'] as Map<String, dynamic>,
+      );
     } on DioException catch (e) {
-      _logger.e('getMyReservations failed', error: e.error);
+      _logger.e('getMyReservationsPage failed', error: e.error);
       final error = e.error;
       throw error is AppException
           ? error
@@ -33,16 +51,37 @@ class ReservationService {
     }
   }
 
-  /// GET [ApiConstants.ownerReservations] and return the raw reservation list
-  /// for the currently authenticated owner's restaurant.
+  /// GET [ApiConstants.ownerReservations] for one page of [limit] reservations
+  /// of the authenticated owner's restaurant, filtered and sorted server-side
+  /// by [view]. [search] matches customer first name, last name or email
+  /// (every word must match); it is sent only when non-empty.
+  /// Pass the previous page's `meta.nextCursor` as [cursor] for the next page.
   ///
+  /// Returns the raw `data` list and the raw `meta` map of the paginated envelope.
   /// Throws [AppException] on any API or network error.
-  Future<List<dynamic>> getOwnerReservations() async {
+  Future<({List<dynamic> items, Map<String, dynamic> meta})>
+  getOwnerReservationsPage({
+    required ReservationView view,
+    String? search,
+    String? cursor,
+    required int limit,
+  }) async {
     try {
-      final response = await _client.dio.get(ApiConstants.ownerReservations);
-      return response.data['data'] as List<dynamic>;
+      final response = await _client.dio.get(
+        ApiConstants.ownerReservations,
+        queryParameters: {
+          'view': view.apiValue,
+          'limit': limit,
+          if (search != null && search.isNotEmpty) 'search': search,
+          'cursor': ?cursor,
+        },
+      );
+      return (
+        items: response.data['data'] as List<dynamic>,
+        meta: response.data['meta'] as Map<String, dynamic>,
+      );
     } on DioException catch (e) {
-      _logger.e('getOwnerReservations failed', error: e.error);
+      _logger.e('getOwnerReservationsPage failed', error: e.error);
       final error = e.error;
       throw error is AppException
           ? error

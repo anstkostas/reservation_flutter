@@ -14,6 +14,7 @@ import 'package:mocktail/mocktail.dart';
 
 import 'package:antigravity_client/app/router.dart';
 import 'package:antigravity_client/constants/reservation_status.dart';
+import 'package:antigravity_client/constants/reservation_view.dart';
 import 'package:antigravity_client/constants/user_role.dart';
 import 'package:antigravity_client/models/models.dart';
 import 'package:antigravity_client/screens/owner/owner_dashboard_screen.dart';
@@ -65,12 +66,30 @@ void main() {
       mockRestaurants = MockRestaurantRepository();
       when(() => mockAuth.getMe()).thenAnswer((_) async => fakeCustomer);
       when(() => mockAuth.logout()).thenAnswer((_) async {});
-      // Authenticated customer lands on /restaurants first — stub getAll()
-      // so RestaurantListCubit does not fail when initState calls fetchAll().
+      // Authenticated customer lands on /restaurants first — stub getPage()
+      // so RestaurantListCubit does not fail when initState calls fetchFirstPage().
       when(
-        () => mockRestaurants.getAll(),
-      ).thenAnswer((_) async => [fakeRestaurant]);
+        () => mockRestaurants.getPage(limit: any(named: 'limit')),
+      ).thenAnswer((_) async => singlePage([fakeRestaurant]));
     });
+
+    /// Stubs the customer's two tabs: [upcoming] in Upcoming, History empty
+    /// (every fixture here is an active reservation — the server would put
+    /// all of them in the `upcoming` view).
+    void stubMyReservations(List<ReservationModel> upcoming) {
+      when(
+        () => mockReservations.getMyReservationsPage(
+          view: ReservationView.upcoming,
+          limit: any(named: 'limit'),
+        ),
+      ).thenAnswer((_) async => singlePage(upcoming));
+      when(
+        () => mockReservations.getMyReservationsPage(
+          view: ReservationView.history,
+          limit: any(named: 'limit'),
+        ),
+      ).thenAnswer((_) async => singlePage(<ReservationModel>[]));
+    }
 
     testWidgets('cancel reservation: tap card → confirm cancel → success snackbar visible', (
       tester,
@@ -81,16 +100,14 @@ void main() {
       // Set viewport to desktop size: the default test window (~728px) hits the
       // phone layout path (ListView). ReservationCard uses
       // CrossAxisAlignment.stretch in a Row, which fails with unbounded height.
-      // Desktop size forces the GridView path where item height is bounded via
+      // Desktop size forces the grid path where item height is bounded via
       // childAspectRatio — matching how the card is used on macOS in production.
       tester.view.physicalSize = const Size(1200, 800);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      when(
-        () => mockReservations.getMyReservations(),
-      ).thenAnswer((_) async => [fakeActiveReservation]);
+      stubMyReservations([fakeActiveReservation]);
       when(() => mockReservations.cancel(any())).thenAnswer((_) async {});
 
       await pumpApp(
@@ -156,9 +173,7 @@ void main() {
         ).thenAnswer((_) async => newReservation);
         // Stubbed for the post-create re-fetch that CustomerReservationCubit
         // triggers automatically after ActionSuccess.
-        when(
-          () => mockReservations.getMyReservations(),
-        ).thenAnswer((_) async => [fakeActiveReservation, newReservation]);
+        stubMyReservations([fakeActiveReservation, newReservation]);
 
         await pumpApp(
           tester,
@@ -239,9 +254,7 @@ void main() {
 
         final updatedReservation = fakeActiveReservation.copyWith(people: 3);
 
-        when(
-          () => mockReservations.getMyReservations(),
-        ).thenAnswer((_) async => [fakeActiveReservation]);
+        stubMyReservations([fakeActiveReservation]);
         when(
           () => mockReservations.update(
             id: any(named: 'id'),
@@ -335,9 +348,19 @@ void main() {
         );
 
         when(() => mockAuth.getMe()).thenAnswer((_) async => fakeOwner);
+        // The fixture is active → Active tab; History empty.
         when(
-          () => mockReservations.getOwnerReservations(),
-        ).thenAnswer((_) async => [fakeOwnerReservation]);
+          () => mockReservations.getOwnerReservationsPage(
+            view: ReservationView.upcoming,
+            limit: any(named: 'limit'),
+          ),
+        ).thenAnswer((_) async => singlePage([fakeOwnerReservation]));
+        when(
+          () => mockReservations.getOwnerReservationsPage(
+            view: ReservationView.history,
+            limit: any(named: 'limit'),
+          ),
+        ).thenAnswer((_) async => singlePage(<ReservationModel>[]));
         when(
           () => mockReservations.resolve(
             id: fakeOwnerReservation.id,

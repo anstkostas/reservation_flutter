@@ -1,7 +1,9 @@
 /// Unit tests for RestaurantRepository.
 /// Type: unit (RestaurantService mocked with mocktail).
-/// Covers: getAll, getUnowned — raw list → `List<RestaurantModel>` (incl. empty
-///   list; unowned → ownerId null); getById — forwards id, raw map →
+/// Covers: getPage — raw items + meta record → `PagedResult<RestaurantModel>`
+///   (meta → PageMeta incl. last page with null cursor; empty page; cursor +
+///   limit forwarded); getUnowned — raw list → `List<RestaurantModel>` (incl.
+///   empty list; unowned → ownerId null); getById — forwards id, raw map →
 ///   RestaurantModel; getOwn, updateOwn — raw map → RestaurantPrivateModel with
 ///   description {en, el} (incl. el null); updateOwn forwards the request
 ///   unchanged; every method lets the service's AppException propagate
@@ -84,23 +86,75 @@ void main() {
     code: 'NOT_FOUND',
   );
 
-  group('getAll', () {
-    test('maps each raw map to a RestaurantModel', () async {
-      when(() => service.getAll()).thenAnswer((_) async => [publicJson]);
+  group('getPage', () {
+    // Wire shape of `meta` (paginationDTO.ts PageMeta).
+    const moreMetaJson = <String, dynamic>{
+      'nextCursor': 'cursor-2',
+      'hasMore': true,
+      'total': 42,
+    };
+    const lastMetaJson = <String, dynamic>{
+      'nextCursor': null,
+      'hasMore': false,
+      'total': 1,
+    };
 
-      expect(await repo.getAll(), [publicModel]);
+    test('maps items to RestaurantModel and meta to PageMeta', () async {
+      when(
+        () => service.getPage(limit: 24),
+      ).thenAnswer((_) async => (items: [publicJson], meta: moreMetaJson));
+
+      expect(
+        await repo.getPage(limit: 24),
+        const PagedResult(
+          items: [publicModel],
+          meta: PageMeta(nextCursor: 'cursor-2', hasMore: true, total: 42),
+        ),
+      );
     });
 
-    test('returns an empty list when the service returns none', () async {
-      when(() => service.getAll()).thenAnswer((_) async => <dynamic>[]);
+    test('maps a last page — nextCursor null, hasMore false', () async {
+      when(
+        () => service.getPage(limit: 24),
+      ).thenAnswer((_) async => (items: [publicJson], meta: lastMetaJson));
 
-      expect(await repo.getAll(), isEmpty);
+      final page = await repo.getPage(limit: 24);
+
+      expect(page.meta, const PageMeta(hasMore: false, total: 1));
+    });
+
+    test('forwards cursor and limit to the service', () async {
+      when(
+        () => service.getPage(cursor: 'cursor-2', limit: 24),
+      ).thenAnswer((_) async => (items: <dynamic>[], meta: lastMetaJson));
+
+      await repo.getPage(cursor: 'cursor-2', limit: 24);
+
+      verify(() => service.getPage(cursor: 'cursor-2', limit: 24)).called(1);
+    });
+
+    test('returns an empty item list when the page has none', () async {
+      when(() => service.getPage(limit: 24)).thenAnswer(
+        (_) async => (
+          items: <dynamic>[],
+          meta: <String, dynamic>{
+            'nextCursor': null,
+            'hasMore': false,
+            'total': 0,
+          },
+        ),
+      );
+
+      final page = await repo.getPage(limit: 24);
+
+      expect(page.items, isEmpty);
+      expect(page.meta.total, 0);
     });
 
     test('lets the service AppException propagate unchanged', () {
-      when(() => service.getAll()).thenThrow(apiError);
+      when(() => service.getPage(limit: 24)).thenThrow(apiError);
 
-      expect(repo.getAll(), throwsA(same(apiError)));
+      expect(repo.getPage(limit: 24), throwsA(same(apiError)));
     });
   });
 
@@ -146,12 +200,17 @@ void main() {
   group('updateOwn', () {
     const request = UpdateRestaurantRequest(name: 'New name', capacity: 40);
 
-    test('forwards the request and maps the result to a RestaurantPrivateModel', () async {
-      when(() => service.updateOwn(request)).thenAnswer((_) async => privateJson);
+    test(
+      'forwards the request and maps the result to a RestaurantPrivateModel',
+      () async {
+        when(
+          () => service.updateOwn(request),
+        ).thenAnswer((_) async => privateJson);
 
-      expect(await repo.updateOwn(request), privateModel);
-      verify(() => service.updateOwn(request)).called(1);
-    });
+        expect(await repo.updateOwn(request), privateModel);
+        verify(() => service.updateOwn(request)).called(1);
+      },
+    );
 
     test('lets the service AppException propagate unchanged', () {
       when(() => service.updateOwn(request)).thenThrow(apiError);
@@ -162,7 +221,8 @@ void main() {
 
   group('getUnowned', () {
     test('maps unowned restaurants with ownerId null', () async {
-      final unownedJson = Map<String, dynamic>.of(publicJson)..['ownerId'] = null;
+      final unownedJson = Map<String, dynamic>.of(publicJson)
+        ..['ownerId'] = null;
       when(() => service.getUnowned()).thenAnswer((_) async => [unownedJson]);
 
       final result = await repo.getUnowned();

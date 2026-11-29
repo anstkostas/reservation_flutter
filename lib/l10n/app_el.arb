@@ -478,6 +478,15 @@
     "description": "Generic retry button shown on error states throughout the app"
   },
 
+  "listLoadingMore": "Φόρτωση περισσότερων…",
+  "@listLoadingMore": {
+    "description": "Accessibility label of the spinner shown at the bottom of a list while the next page loads"
+  },
+  "listLoadMoreFailed": "Δεν ήταν δυνατή η φόρτωση περισσότερων.",
+  "@listLoadMoreFailed": {
+    "description": "Message at the bottom of a list when loading the next page failed; shown above a Retry button"
+  },
+
   "validatorEmailRequired": "Απαιτείται email",
   "@validatorEmailRequired": {
     "description": "Form validation error shown when the email field is empty"

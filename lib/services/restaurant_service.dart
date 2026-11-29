@@ -15,15 +15,28 @@ class RestaurantService {
   final DioClient _client;
   final Logger _logger = Logger();
 
-  /// GET [ApiConstants.restaurants] and return the raw restaurant list.
+  /// GET [ApiConstants.restaurants] for one page of [limit] restaurants,
+  /// sorted by name. Pass the previous page's `meta.nextCursor` as [cursor]
+  /// to get the next page; omit it for the first page.
   ///
+  /// Returns the raw `data` list and the raw `meta` map of the paginated envelope.
   /// Throws [AppException] on any API or network error.
-  Future<List<dynamic>> getAll() async {
+  Future<({List<dynamic> items, Map<String, dynamic> meta})> getPage({
+    String? cursor,
+    required int limit,
+  }) async {
     try {
-      final response = await _client.dio.get(ApiConstants.restaurants);
-      return response.data['data'] as List<dynamic>;
+      final response = await _client.dio.get(
+        ApiConstants.restaurants,
+        // `?cursor` omits the key entirely when cursor is null (first page).
+        queryParameters: {'limit': limit, 'cursor': ?cursor},
+      );
+      return (
+        items: response.data['data'] as List<dynamic>,
+        meta: response.data['meta'] as Map<String, dynamic>,
+      );
     } on DioException catch (e) {
-      _logger.e('getAll restaurants failed', error: e.error);
+      _logger.e('getPage restaurants failed', error: e.error);
       final error = e.error;
       throw error is AppException
           ? error

@@ -361,6 +361,12 @@ class AppLocalizationsEl extends AppLocalizations {
   String get errorRetry => 'Επανάληψη';
 
   @override
+  String get listLoadingMore => 'Φόρτωση περισσότερων…';
+
+  @override
+  String get listLoadMoreFailed => 'Δεν ήταν δυνατή η φόρτωση περισσότερων.';
+
+  @override
   String get validatorEmailRequired => 'Απαιτείται email';
 
   @override

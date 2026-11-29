@@ -1,10 +1,12 @@
 /// Unit tests for RestaurantService.
 /// Type: unit (DioClient + Dio mocked with mocktail — two-level mock).
-/// Covers: getAll, getById, getOwn, updateOwn, getUnowned — each: hits the
+/// Covers: getPage, getById, getOwn, updateOwn, getUnowned — each: hits the
 ///   ApiConstants endpoint + unwraps the `data` envelope into a raw Map/List;
 ///   rethrows the interceptor's AppException unchanged; falls back to
 ///   'Unexpected error' (statusCode 0) when DioException.error is not an
-///   AppException. updateOwn sends request.toMap() as the PUT body.
+///   AppException. getPage (cursor-pagination plan contract): returns the raw
+///   `data` list + `meta` map record; sends `limit` always and `cursor` only
+///   when given. updateOwn sends request.toMap() as the PUT body.
 ///   getOwn rethrows UnauthorizedException unchanged.
 /// Not yet covered: none.
 /// Possible expansions: malformed envelope (missing/mistyped `data` → uncaught
@@ -32,9 +34,21 @@ Response<dynamic> envelope(String path, Object payload) => Response<dynamic>(
   data: <String, dynamic>{'success': true, 'data': payload},
 );
 
+/// Wraps [items] + [meta] in the paginated success envelope (plan contract).
+Response<dynamic> pagedEnvelope(
+  String path,
+  List<Object> items,
+  Map<String, dynamic> meta,
+) => Response<dynamic>(
+  requestOptions: RequestOptions(path: path),
+  data: <String, dynamic>{'success': true, 'data': items, 'meta': meta},
+);
+
 /// A DioException whose `.error` is [error] — mirrors what the interceptor produces.
-DioException dioError(String path, Object? error) =>
-    DioException(requestOptions: RequestOptions(path: path), error: error);
+DioException dioError(String path, Object? error) => DioException(
+  requestOptions: RequestOptions(path: path),
+  error: error,
+);
 
 /// Matches the service's generic fallback exception.
 final Matcher isUnexpectedError = isA<AppException>()
@@ -64,34 +78,83 @@ void main() {
     code: 'NOT_FOUND',
   );
 
-  group('getAll', () {
+  group('getPage', () {
     const path = ApiConstants.restaurants;
+    // Plan contract §Response envelope: `meta` sits next to `data`.
+    const metaMap = <String, dynamic>{
+      'nextCursor': 'cursor-2',
+      'hasMore': true,
+      'total': 42,
+    };
 
-    test('returns the unwrapped restaurant list', () async {
+    void stubGet(Response<dynamic> Function() respond) {
       when(
-        () => dio.get<dynamic>(path),
-      ).thenAnswer((_) async => envelope(path, [restaurantMap]));
+        () => dio.get<dynamic>(
+          path,
+          queryParameters: any(named: 'queryParameters'),
+        ),
+      ).thenAnswer((_) async => respond());
+    }
 
-      final result = await service.getAll();
+    Map<String, dynamic> capturedQuery() =>
+        verify(
+              () => dio.get<dynamic>(
+                path,
+                queryParameters: captureAny(named: 'queryParameters'),
+              ),
+            ).captured.single
+            as Map<String, dynamic>;
 
-      expect(result, [restaurantMap]);
-      verify(() => dio.get<dynamic>(path)).called(1);
+    test('returns the raw data list and meta map of the envelope', () async {
+      stubGet(() => pagedEnvelope(path, [restaurantMap], metaMap));
+
+      final result = await service.getPage(limit: 24);
+
+      expect(result.items, [restaurantMap]);
+      expect(result.meta, metaMap);
+    });
+
+    test('first page sends only `limit` — no cursor key', () async {
+      stubGet(() => pagedEnvelope(path, [restaurantMap], metaMap));
+
+      await service.getPage(limit: 24);
+
+      expect(capturedQuery(), {'limit': 24});
+    });
+
+    test('next page sends `limit` and the opaque `cursor` unchanged', () async {
+      stubGet(() => pagedEnvelope(path, [restaurantMap], metaMap));
+
+      await service.getPage(cursor: 'cursor-2', limit: 24);
+
+      expect(capturedQuery(), {'limit': 24, 'cursor': 'cursor-2'});
     });
 
     test('rethrows the AppException carried by the DioException', () {
-      when(() => dio.get<dynamic>(path)).thenThrow(dioError(path, apiError));
+      when(
+        () => dio.get<dynamic>(
+          path,
+          queryParameters: any(named: 'queryParameters'),
+        ),
+      ).thenThrow(dioError(path, apiError));
 
-      expect(service.getAll(), throwsA(same(apiError)));
+      expect(service.getPage(limit: 24), throwsA(same(apiError)));
     });
 
     // regression-guard: not in spec
-    test('throws the generic fallback when the error is not an AppException', () {
-      when(
-        () => dio.get<dynamic>(path),
-      ).thenThrow(dioError(path, Exception('socket closed')));
+    test(
+      'throws the generic fallback when the error is not an AppException',
+      () {
+        when(
+          () => dio.get<dynamic>(
+            path,
+            queryParameters: any(named: 'queryParameters'),
+          ),
+        ).thenThrow(dioError(path, Exception('socket closed')));
 
-      expect(service.getAll(), throwsA(isUnexpectedError));
-    });
+        expect(service.getPage(limit: 24), throwsA(isUnexpectedError));
+      },
+    );
   });
 
   group('getById', () {
@@ -116,11 +179,14 @@ void main() {
     });
 
     // regression-guard: not in spec
-    test('throws the generic fallback when the error is not an AppException', () {
-      when(() => dio.get<dynamic>(path)).thenThrow(dioError(path, null));
+    test(
+      'throws the generic fallback when the error is not an AppException',
+      () {
+        when(() => dio.get<dynamic>(path)).thenThrow(dioError(path, null));
 
-      expect(service.getById(id), throwsA(isUnexpectedError));
-    });
+        expect(service.getById(id), throwsA(isUnexpectedError));
+      },
+    );
   });
 
   group('getOwn', () {
@@ -155,32 +221,38 @@ void main() {
     });
 
     // regression-guard: not in spec
-    test('throws the generic fallback when the error is not an AppException', () {
-      when(
-        () => dio.get<dynamic>(path),
-      ).thenThrow(dioError(path, Exception('socket closed')));
+    test(
+      'throws the generic fallback when the error is not an AppException',
+      () {
+        when(
+          () => dio.get<dynamic>(path),
+        ).thenThrow(dioError(path, Exception('socket closed')));
 
-      expect(service.getOwn(), throwsA(isUnexpectedError));
-    });
+        expect(service.getOwn(), throwsA(isUnexpectedError));
+      },
+    );
   });
 
   group('updateOwn', () {
     const path = ApiConstants.ownRestaurant;
     const request = UpdateRestaurantRequest(name: 'New name', capacity: 40);
 
-    test('PUTs request.toMap() and returns the unwrapped restaurant map', () async {
-      when(
-        () => dio.put<dynamic>(path, data: any(named: 'data')),
-      ).thenAnswer((_) async => envelope(path, restaurantMap));
+    test(
+      'PUTs request.toMap() and returns the unwrapped restaurant map',
+      () async {
+        when(
+          () => dio.put<dynamic>(path, data: any(named: 'data')),
+        ).thenAnswer((_) async => envelope(path, restaurantMap));
 
-      final result = await service.updateOwn(request);
+        final result = await service.updateOwn(request);
 
-      expect(result, restaurantMap);
-      final sentBody = verify(
-        () => dio.put<dynamic>(path, data: captureAny(named: 'data')),
-      ).captured.single;
-      expect(sentBody, request.toMap());
-    });
+        expect(result, restaurantMap);
+        final sentBody = verify(
+          () => dio.put<dynamic>(path, data: captureAny(named: 'data')),
+        ).captured.single;
+        expect(sentBody, request.toMap());
+      },
+    );
 
     test('rethrows the AppException carried by the DioException', () {
       when(
@@ -191,13 +263,16 @@ void main() {
     });
 
     // regression-guard: not in spec
-    test('throws the generic fallback when the error is not an AppException', () {
-      when(
-        () => dio.put<dynamic>(path, data: any(named: 'data')),
-      ).thenThrow(dioError(path, Exception('socket closed')));
+    test(
+      'throws the generic fallback when the error is not an AppException',
+      () {
+        when(
+          () => dio.put<dynamic>(path, data: any(named: 'data')),
+        ).thenThrow(dioError(path, Exception('socket closed')));
 
-      expect(service.updateOwn(request), throwsA(isUnexpectedError));
-    });
+        expect(service.updateOwn(request), throwsA(isUnexpectedError));
+      },
+    );
   });
 
   group('getUnowned', () {
@@ -221,12 +296,15 @@ void main() {
     });
 
     // regression-guard: not in spec
-    test('throws the generic fallback when the error is not an AppException', () {
-      when(
-        () => dio.get<dynamic>(path),
-      ).thenThrow(dioError(path, Exception('socket closed')));
+    test(
+      'throws the generic fallback when the error is not an AppException',
+      () {
+        when(
+          () => dio.get<dynamic>(path),
+        ).thenThrow(dioError(path, Exception('socket closed')));
 
-      expect(service.getUnowned(), throwsA(isUnexpectedError));
-    });
+        expect(service.getUnowned(), throwsA(isUnexpectedError));
+      },
+    );
   });
 }

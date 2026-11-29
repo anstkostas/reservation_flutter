@@ -355,6 +355,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get errorRetry => 'Retry';
 
   @override
+  String get listLoadingMore => 'Loading more…';
+
+  @override
+  String get listLoadMoreFailed => 'Couldn\'t load more.';
+
+  @override
   String get validatorEmailRequired => 'Email is required';
 
   @override

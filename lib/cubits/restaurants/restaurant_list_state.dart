@@ -13,7 +13,7 @@ final class RestaurantListInitial extends RestaurantListState {
   List<Object?> get props => [];
 }
 
-/// A fetch is in-flight.
+/// The first page is in-flight.
 final class RestaurantListLoading extends RestaurantListState {
   const RestaurantListLoading();
 
@@ -21,11 +21,14 @@ final class RestaurantListLoading extends RestaurantListState {
   List<Object?> get props => [];
 }
 
-/// All restaurants were fetched successfully.
+/// At least the first page was fetched successfully.
+///
+/// Loading further pages stays in this state — [restaurants] carries the
+/// `isLoadingMore` / `loadMoreFailed` flags.
 final class RestaurantListLoaded extends RestaurantListState {
   const RestaurantListLoaded(this.restaurants);
 
-  final List<RestaurantModel> restaurants;
+  final PagedList<RestaurantModel> restaurants;
 
   @override
   List<Object?> get props => [restaurants];

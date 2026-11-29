@@ -13,6 +13,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:mocktail/mocktail.dart';
 
 import 'package:antigravity_client/app/router.dart';
+import 'package:antigravity_client/constants/reservation_view.dart';
 import 'package:antigravity_client/constants/user_role.dart';
 import 'package:antigravity_client/models/models.dart';
 import 'package:flutter_form_builder/flutter_form_builder.dart';
@@ -63,12 +64,20 @@ void main() {
       mockRestaurants = MockRestaurantRepository();
       when(() => mockAuth.getMe()).thenAnswer((_) async => fakeOwner);
       when(() => mockAuth.logout()).thenAnswer((_) async {});
-      // Owner dashboard fires getOwnerReservations() on mount — stub to avoid unhandled call.
-      when(
-        () => mockReservations.getOwnerReservations(),
-      ).thenAnswer((_) async => []);
+      // Owner dashboard fires getOwnerReservationsPage() per view on mount —
+      // stub to avoid unhandled calls.
+      for (final view in ReservationView.values) {
+        when(
+          () => mockReservations.getOwnerReservationsPage(
+            view: view,
+            limit: any(named: 'limit'),
+          ),
+        ).thenAnswer((_) async => singlePage(<ReservationModel>[]));
+      }
       // Stubbed in case any route in the owner flow triggers a restaurant list fetch.
-      when(() => mockRestaurants.getAll()).thenAnswer((_) async => []);
+      when(
+        () => mockRestaurants.getPage(limit: any(named: 'limit')),
+      ).thenAnswer((_) async => singlePage(<RestaurantModel>[]));
     });
 
     testWidgets('load: navigating to /owner/my-restaurant shows pre-filled form', (

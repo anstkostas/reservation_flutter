@@ -474,6 +474,15 @@
     "description": "Generic retry button shown on error states throughout the app"
   },
 
+  "listLoadingMore": "Loading more…",
+  "@listLoadingMore": {
+    "description": "Accessibility label of the spinner shown at the bottom of a list while the next page loads"
+  },
+  "listLoadMoreFailed": "Couldn't load more.",
+  "@listLoadMoreFailed": {
+    "description": "Message at the bottom of a list when loading the next page failed; shown above a Retry button"
+  },
+
   "validatorEmailRequired": "Email is required",
   "@validatorEmailRequired": {
     "description": "Form validation error shown when the email field is empty"

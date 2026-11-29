@@ -1,18 +1,22 @@
 import 'package:bloc/bloc.dart';
 import 'package:equatable/equatable.dart';
 
+import 'package:antigravity_client/constants/pagination.dart';
+import 'package:antigravity_client/constants/reservation_view.dart';
 import 'package:antigravity_client/models/models.dart';
 import 'package:antigravity_client/repositories/reservation_repository.dart';
 
 part 'customer_reservation_state.dart';
 
-/// Manages the authenticated customer's reservations.
+/// Manages the authenticated customer's reservations as two server-filtered,
+/// paginated tabs: [ReservationView.upcoming] and [ReservationView.history].
 ///
 /// ## Mutation flow
 ///
 /// After every successful mutation (create, update, cancel), the cubit:
 /// 1. Emits [CustomerReservationActionSuccess] — signals widgets to show feedback
-/// 2. Immediately re-fetches and emits [CustomerReservationLoaded] with fresh data
+/// 2. Immediately re-fetches the first page of both tabs and emits
+///    [CustomerReservationLoaded] with fresh data
 ///
 /// This keeps the list in sync without requiring the screen to trigger a
 /// separate fetch after a mutation.
@@ -31,23 +35,59 @@ class CustomerReservationCubit extends Cubit<CustomerReservationState> {
 
   final ReservationRepository _repository;
 
-  /// Fetches all reservations for the authenticated customer.
+  /// Fetches the first page of both tabs in parallel.
   ///
   /// Emits [CustomerReservationLoaded] on success,
-  /// [CustomerReservationFailure] if the request fails.
+  /// [CustomerReservationFailure] if either request fails.
   Future<void> fetchMine() async {
     emit(const CustomerReservationLoading());
     try {
-      final reservations = await _repository.getMyReservations();
+      final loaded = await _fetchFirstPages();
       if (isClosed) return;
-      emit(CustomerReservationLoaded(reservations));
+      emit(loaded);
     } on AppException catch (e) {
       if (isClosed) return;
       emit(CustomerReservationFailure(e.message, code: e.code));
     }
   }
 
-  /// Creates a reservation and re-fetches the list on success.
+  /// Fetches the next page of the [view] tab and appends it to that slice.
+  ///
+  /// Does nothing unless the state is [CustomerReservationLoaded] and the
+  /// slice has more pages with no request already in flight. Never leaves
+  /// [CustomerReservationLoaded]: on failure the slice keeps its items and
+  /// sets `loadMoreFailed` so the UI can offer a retry (calling this again).
+  Future<void> loadMore(ReservationView view) async {
+    final current = state;
+    if (current is! CustomerReservationLoaded) return;
+    final slice = current.slice(view);
+    if (slice.isLoadingMore || !slice.hasMore) return;
+
+    // Emitted synchronously, before the await — a second trigger in the same
+    // frame now sees isLoadingMore and returns at the guard above.
+    final loadingSlice = slice.copyWith(
+      isLoadingMore: true,
+      loadMoreFailed: false,
+    );
+    emit(current.withSlice(view, loadingSlice));
+
+    try {
+      final page = await _repository.getMyReservationsPage(
+        view: view,
+        cursor: slice.nextCursor,
+        limit: PageSize.reservations,
+      );
+      _emitLoadMoreResult(view, loadingSlice, loadingSlice.append(page));
+    } on AppException {
+      _emitLoadMoreResult(
+        view,
+        loadingSlice,
+        loadingSlice.copyWith(isLoadingMore: false, loadMoreFailed: true),
+      );
+    }
+  }
+
+  /// Creates a reservation and re-fetches both tabs on success.
   ///
   /// Emits [CustomerReservationActionSuccess] followed by
   /// [CustomerReservationLoaded], or [CustomerReservationFailure] on error.
@@ -65,16 +105,16 @@ class CustomerReservationCubit extends Cubit<CustomerReservationState> {
       );
       if (isClosed) return;
       emit(const CustomerReservationActionSuccess());
-      final reservations = await _repository.getMyReservations();
+      final loaded = await _fetchFirstPages();
       if (isClosed) return;
-      emit(CustomerReservationLoaded(reservations));
+      emit(loaded);
     } on AppException catch (e) {
       if (isClosed) return;
       emit(CustomerReservationFailure(e.message, code: e.code));
     }
   }
 
-  /// Updates the reservation with [id] and re-fetches the list on success.
+  /// Updates the reservation with [id] and re-fetches both tabs on success.
   ///
   /// At least one of [scheduledAt] or [people] must be non-null.
   /// Emits [CustomerReservationActionSuccess] followed by
@@ -93,16 +133,16 @@ class CustomerReservationCubit extends Cubit<CustomerReservationState> {
       );
       if (isClosed) return;
       emit(const CustomerReservationActionSuccess());
-      final reservations = await _repository.getMyReservations();
+      final loaded = await _fetchFirstPages();
       if (isClosed) return;
-      emit(CustomerReservationLoaded(reservations));
+      emit(loaded);
     } on AppException catch (e) {
       if (isClosed) return;
       emit(CustomerReservationFailure(e.message, code: e.code));
     }
   }
 
-  /// Soft-cancels the reservation with [id] and re-fetches the list on success.
+  /// Soft-cancels the reservation with [id] and re-fetches both tabs on success.
   ///
   /// Emits [CustomerReservationActionSuccess] followed by
   /// [CustomerReservationLoaded], or [CustomerReservationFailure] on error.
@@ -112,12 +152,51 @@ class CustomerReservationCubit extends Cubit<CustomerReservationState> {
       await _repository.cancel(id);
       if (isClosed) return;
       emit(const CustomerReservationActionSuccess());
-      final reservations = await _repository.getMyReservations();
+      final loaded = await _fetchFirstPages();
       if (isClosed) return;
-      emit(CustomerReservationLoaded(reservations));
+      emit(loaded);
     } on AppException catch (e) {
       if (isClosed) return;
       emit(CustomerReservationFailure(e.message, code: e.code));
     }
+  }
+
+  /// Fetches the first page of both tabs in parallel.
+  ///
+  /// `Future.wait` rethrows the original [AppException] if either fails.
+  Future<CustomerReservationLoaded> _fetchFirstPages() async {
+    final pages = await Future.wait([
+      _repository.getMyReservationsPage(
+        view: ReservationView.upcoming,
+        limit: PageSize.reservations,
+      ),
+      _repository.getMyReservationsPage(
+        view: ReservationView.history,
+        limit: PageSize.reservations,
+      ),
+    ]);
+    return CustomerReservationLoaded(
+      upcoming: PagedList.fromFirstPage(pages[0]),
+      history: PagedList.fromFirstPage(pages[1]),
+    );
+  }
+
+  /// Emits [updatedSlice] for [view] — unless the cubit closed or the tabs
+  /// were reloaded (e.g. by a cancel) while the next page was in flight.
+  ///
+  /// Reload check: [loadingSlice] must still be the [view] slice in the
+  /// current state. Otherwise the page belongs to the old list and appending
+  /// it would mix two lists. The other slice is read from the *current* state,
+  /// so a concurrent loadMore on the other tab is not overwritten.
+  void _emitLoadMoreResult(
+    ReservationView view,
+    PagedList<ReservationModel> loadingSlice,
+    PagedList<ReservationModel> updatedSlice,
+  ) {
+    if (isClosed) return;
+    final current = state;
+    if (current is! CustomerReservationLoaded) return;
+    if (!identical(current.slice(view), loadingSlice)) return;
+    emit(current.withSlice(view, updatedSlice));
   }
 }

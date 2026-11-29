@@ -1,13 +1,17 @@
 /// Unit tests for ReservationService.
 /// Type: unit (DioClient + Dio mocked with mocktail — two-level mock).
-/// Covers: getMyReservations, getOwnerReservations, create, update, cancel,
-///   resolve — each: hits the ROOT.md verb + ApiConstants path and unwraps
-///   the `data` envelope into a raw Map/List (cancel: completes, no payload);
+/// Covers: getMyReservationsPage, getOwnerReservationsPage, create, update,
+///   cancel, resolve — each: hits the ROOT.md verb + ApiConstants path and
+///   unwraps the `data` envelope into a raw Map/List (cancel: completes, no
+///   payload; page methods: a `data` list + `meta` map record);
 ///   rethrows the interceptor's AppException unchanged; falls back to
 ///   'Unexpected error' (statusCode 0) when DioException.error is not an
 ///   AppException. create/update send request.toMap() as the body (create with
 ///   restaurantId in the path); resolve sends `{'status': 'no-show'}` for noShow.
-///   getMyReservations rethrows UnauthorizedException unchanged.
+///   Page methods (cursor-pagination plan contract): `view` as 'upcoming' /
+///   'history', `limit` always, `cursor` only when given, owner `search` only
+///   when non-empty. getMyReservationsPage rethrows UnauthorizedException
+///   unchanged.
 /// Not yet covered: none.
 /// Possible expansions: malformed envelope (missing/mistyped `data` → uncaught
 ///   TypeError); UnauthorizedException on the other methods.
@@ -19,6 +23,7 @@ import 'package:mocktail/mocktail.dart';
 
 import 'package:antigravity_client/constants/api_constants.dart';
 import 'package:antigravity_client/constants/reservation_status.dart';
+import 'package:antigravity_client/constants/reservation_view.dart';
 import 'package:antigravity_client/models/app_exception.dart';
 import 'package:antigravity_client/models/requests/requests.dart';
 import 'package:antigravity_client/services/dio_client.dart';
@@ -34,9 +39,21 @@ Response<dynamic> envelope(String path, Object? payload) => Response<dynamic>(
   data: <String, dynamic>{'success': true, 'data': payload},
 );
 
+/// Wraps [items] + [meta] in the paginated success envelope (plan contract).
+Response<dynamic> pagedEnvelope(
+  String path,
+  List<Object> items,
+  Map<String, dynamic> meta,
+) => Response<dynamic>(
+  requestOptions: RequestOptions(path: path),
+  data: <String, dynamic>{'success': true, 'data': items, 'meta': meta},
+);
+
 /// A DioException whose `.error` is [error] — mirrors what the interceptor produces.
-DioException dioError(String path, Object? error) =>
-    DioException(requestOptions: RequestOptions(path: path), error: error);
+DioException dioError(String path, Object? error) => DioException(
+  requestOptions: RequestOptions(path: path),
+  error: error,
+);
 
 /// Matches the service's generic fallback exception.
 final Matcher isUnexpectedError = isA<AppException>()
@@ -65,67 +82,215 @@ void main() {
   );
   final socketError = Exception('socket closed');
 
-  group('getMyReservations', () {
+  // Plan contract §Response envelope: `meta` sits next to `data`.
+  const metaMap = <String, dynamic>{
+    'nextCursor': null,
+    'hasMore': false,
+    'total': 1,
+  };
+
+  /// Stubs a GET on [path] (any query) to answer [respond]'s result.
+  void stubGet(String path, Response<dynamic> Function() respond) {
+    when(
+      () => dio.get<dynamic>(
+        path,
+        queryParameters: any(named: 'queryParameters'),
+      ),
+    ).thenAnswer((_) async => respond());
+  }
+
+  /// Stubs a GET on [path] (any query) to throw a DioException carrying [error].
+  void stubGetError(String path, Object? error) {
+    when(
+      () => dio.get<dynamic>(
+        path,
+        queryParameters: any(named: 'queryParameters'),
+      ),
+    ).thenThrow(dioError(path, error));
+  }
+
+  /// The query map of the single GET made on [path].
+  Map<String, dynamic> capturedQuery(String path) =>
+      verify(
+            () => dio.get<dynamic>(
+              path,
+              queryParameters: captureAny(named: 'queryParameters'),
+            ),
+          ).captured.single
+          as Map<String, dynamic>;
+
+  group('getMyReservationsPage', () {
     const path = ApiConstants.myReservations;
 
-    test('GETs the endpoint and returns the unwrapped list', () async {
-      when(
-        () => dio.get<dynamic>(path),
-      ).thenAnswer((_) async => envelope(path, [reservationMap]));
+    test('returns the raw data list and meta map of the envelope', () async {
+      stubGet(path, () => pagedEnvelope(path, [reservationMap], metaMap));
 
-      expect(await service.getMyReservations(), [reservationMap]);
-      verify(() => dio.get<dynamic>(path)).called(1);
+      final result = await service.getMyReservationsPage(
+        view: ReservationView.upcoming,
+        limit: 50,
+      );
+
+      expect(result.items, [reservationMap]);
+      expect(result.meta, metaMap);
+    });
+
+    test('first page sends `view` + `limit` — no cursor key', () async {
+      stubGet(path, () => pagedEnvelope(path, [reservationMap], metaMap));
+
+      await service.getMyReservationsPage(
+        view: ReservationView.upcoming,
+        limit: 50,
+      );
+
+      expect(capturedQuery(path), {'view': 'upcoming', 'limit': 50});
+    });
+
+    test('next page sends `view`, `limit` and the cursor unchanged', () async {
+      stubGet(path, () => pagedEnvelope(path, [reservationMap], metaMap));
+
+      await service.getMyReservationsPage(
+        view: ReservationView.history,
+        cursor: 'cursor-2',
+        limit: 50,
+      );
+
+      expect(capturedQuery(path), {
+        'view': 'history',
+        'limit': 50,
+        'cursor': 'cursor-2',
+      });
     });
 
     test('rethrows the AppException carried by the DioException', () {
-      when(() => dio.get<dynamic>(path)).thenThrow(dioError(path, apiError));
+      stubGetError(path, apiError);
 
-      expect(service.getMyReservations(), throwsA(same(apiError)));
+      expect(
+        service.getMyReservationsPage(
+          view: ReservationView.upcoming,
+          limit: 50,
+        ),
+        throwsA(same(apiError)),
+      );
     });
 
     // Customer-only route: a 401 must surface as UnauthorizedException, not be
     // flattened into the generic fallback (DATA_FLOW.md — AppException flow).
     test('rethrows UnauthorizedException unchanged', () {
       const unauthorized = UnauthorizedException();
-      when(
-        () => dio.get<dynamic>(path),
-      ).thenThrow(dioError(path, unauthorized));
+      stubGetError(path, unauthorized);
 
-      expect(service.getMyReservations(), throwsA(same(unauthorized)));
+      expect(
+        service.getMyReservationsPage(
+          view: ReservationView.upcoming,
+          limit: 50,
+        ),
+        throwsA(same(unauthorized)),
+      );
     });
 
     // regression-guard: not in spec
-    test('throws the generic fallback when the error is not an AppException', () {
-      when(() => dio.get<dynamic>(path)).thenThrow(dioError(path, socketError));
+    test(
+      'throws the generic fallback when the error is not an AppException',
+      () {
+        stubGetError(path, socketError);
 
-      expect(service.getMyReservations(), throwsA(isUnexpectedError));
-    });
+        expect(
+          service.getMyReservationsPage(
+            view: ReservationView.upcoming,
+            limit: 50,
+          ),
+          throwsA(isUnexpectedError),
+        );
+      },
+    );
   });
 
-  group('getOwnerReservations', () {
+  group('getOwnerReservationsPage', () {
     const path = ApiConstants.ownerReservations;
 
-    test('GETs the endpoint and returns the unwrapped list', () async {
-      when(
-        () => dio.get<dynamic>(path),
-      ).thenAnswer((_) async => envelope(path, [reservationMap]));
+    test('returns the raw data list and meta map of the envelope', () async {
+      stubGet(path, () => pagedEnvelope(path, [reservationMap], metaMap));
 
-      expect(await service.getOwnerReservations(), [reservationMap]);
-      verify(() => dio.get<dynamic>(path)).called(1);
+      final result = await service.getOwnerReservationsPage(
+        view: ReservationView.history,
+        limit: 50,
+      );
+
+      expect(result.items, [reservationMap]);
+      expect(result.meta, metaMap);
+    });
+
+    test(
+      'sends `search` when non-empty, with `view`, `limit`, `cursor`',
+      () async {
+        stubGet(path, () => pagedEnvelope(path, [reservationMap], metaMap));
+
+        await service.getOwnerReservationsPage(
+          view: ReservationView.upcoming,
+          search: 'john smi',
+          cursor: 'cursor-2',
+          limit: 50,
+        );
+
+        expect(capturedQuery(path), {
+          'view': 'upcoming',
+          'limit': 50,
+          'search': 'john smi',
+          'cursor': 'cursor-2',
+        });
+      },
+    );
+
+    test('omits `search` when it is null', () async {
+      stubGet(path, () => pagedEnvelope(path, [reservationMap], metaMap));
+
+      await service.getOwnerReservationsPage(
+        view: ReservationView.history,
+        limit: 50,
+      );
+
+      expect(capturedQuery(path), {'view': 'history', 'limit': 50});
+    });
+
+    test('omits `search` when it is empty', () async {
+      stubGet(path, () => pagedEnvelope(path, [reservationMap], metaMap));
+
+      await service.getOwnerReservationsPage(
+        view: ReservationView.history,
+        search: '',
+        limit: 50,
+      );
+
+      expect(capturedQuery(path), {'view': 'history', 'limit': 50});
     });
 
     test('rethrows the AppException carried by the DioException', () {
-      when(() => dio.get<dynamic>(path)).thenThrow(dioError(path, apiError));
+      stubGetError(path, apiError);
 
-      expect(service.getOwnerReservations(), throwsA(same(apiError)));
+      expect(
+        service.getOwnerReservationsPage(
+          view: ReservationView.upcoming,
+          limit: 50,
+        ),
+        throwsA(same(apiError)),
+      );
     });
 
     // regression-guard: not in spec
-    test('throws the generic fallback when the error is not an AppException', () {
-      when(() => dio.get<dynamic>(path)).thenThrow(dioError(path, null));
+    test(
+      'throws the generic fallback when the error is not an AppException',
+      () {
+        stubGetError(path, null);
 
-      expect(service.getOwnerReservations(), throwsA(isUnexpectedError));
-    });
+        expect(
+          service.getOwnerReservationsPage(
+            view: ReservationView.upcoming,
+            limit: 50,
+          ),
+          throwsA(isUnexpectedError),
+        );
+      },
+    );
   });
 
   group('create', () {
@@ -160,13 +325,19 @@ void main() {
     });
 
     // regression-guard: not in spec
-    test('throws the generic fallback when the error is not an AppException', () {
-      when(
-        () => dio.post<dynamic>(path, data: any(named: 'data')),
-      ).thenThrow(dioError(path, socketError));
+    test(
+      'throws the generic fallback when the error is not an AppException',
+      () {
+        when(
+          () => dio.post<dynamic>(path, data: any(named: 'data')),
+        ).thenThrow(dioError(path, socketError));
 
-      expect(service.create(restaurantId, request), throwsA(isUnexpectedError));
-    });
+        expect(
+          service.create(restaurantId, request),
+          throwsA(isUnexpectedError),
+        );
+      },
+    );
   });
 
   group('update', () {
@@ -195,13 +366,16 @@ void main() {
     });
 
     // regression-guard: not in spec
-    test('throws the generic fallback when the error is not an AppException', () {
-      when(
-        () => dio.put<dynamic>(path, data: any(named: 'data')),
-      ).thenThrow(dioError(path, socketError));
+    test(
+      'throws the generic fallback when the error is not an AppException',
+      () {
+        when(
+          () => dio.put<dynamic>(path, data: any(named: 'data')),
+        ).thenThrow(dioError(path, socketError));
 
-      expect(service.update(id, request), throwsA(isUnexpectedError));
-    });
+        expect(service.update(id, request), throwsA(isUnexpectedError));
+      },
+    );
   });
 
   group('cancel', () {
@@ -225,13 +399,16 @@ void main() {
     });
 
     // regression-guard: not in spec
-    test('throws the generic fallback when the error is not an AppException', () {
-      when(
-        () => dio.delete<dynamic>(path),
-      ).thenThrow(dioError(path, socketError));
+    test(
+      'throws the generic fallback when the error is not an AppException',
+      () {
+        when(
+          () => dio.delete<dynamic>(path),
+        ).thenThrow(dioError(path, socketError));
 
-      expect(service.cancel(id), throwsA(isUnexpectedError));
-    });
+        expect(service.cancel(id), throwsA(isUnexpectedError));
+      },
+    );
   });
 
   group('resolve', () {
@@ -262,12 +439,15 @@ void main() {
     });
 
     // regression-guard: not in spec
-    test('throws the generic fallback when the error is not an AppException', () {
-      when(
-        () => dio.post<dynamic>(path, data: any(named: 'data')),
-      ).thenThrow(dioError(path, socketError));
+    test(
+      'throws the generic fallback when the error is not an AppException',
+      () {
+        when(
+          () => dio.post<dynamic>(path, data: any(named: 'data')),
+        ).thenThrow(dioError(path, socketError));
 
-      expect(service.resolve(id, request), throwsA(isUnexpectedError));
-    });
+        expect(service.resolve(id, request), throwsA(isUnexpectedError));
+      },
+    );
   });
 }

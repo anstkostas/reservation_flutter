@@ -3,12 +3,13 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:antigravity_client/constants/breakpoints.dart';
-import 'package:antigravity_client/constants/reservation_status.dart';
+import 'package:antigravity_client/constants/reservation_view.dart';
 import 'package:antigravity_client/l10n/app_localizations.dart';
 import 'package:antigravity_client/cubits/reservations/customer/customer_reservation_cubit.dart';
 import 'package:antigravity_client/models/models.dart';
 import 'package:antigravity_client/utils/error_resolver.dart';
 import 'package:antigravity_client/widgets/error_display.dart';
+import 'package:antigravity_client/widgets/infinite_scroll_listener.dart';
 import 'package:antigravity_client/widgets/loading_indicator.dart';
 import 'package:antigravity_client/widgets/reservations/reservation_card.dart';
 import 'package:antigravity_client/layouts/app_navbar.dart';
@@ -17,9 +18,11 @@ import 'package:antigravity_client/widgets/reservations/reservation_detail_sheet
 
 /// Displays the authenticated customer's reservations in two tabs: Upcoming and History.
 ///
-/// Calls [CustomerReservationCubit.fetchMine] on mount. Tab labels show live
-/// reservation counts. Upcoming sorted ASC (soonest first); History sorted DESC.
-/// Mutations triggered from [ReservationDetailSheet] automatically refresh the list.
+/// Calls [CustomerReservationCubit.fetchMine] on mount. Each tab is a separate
+/// server-filtered, server-sorted list (Upcoming soonest first, History newest
+/// first) that loads further pages on scroll; tab labels show the server's
+/// `total` per tab. Mutations triggered from [ReservationDetailSheet]
+/// automatically refresh both tabs.
 class ReservationHistoryScreen extends StatefulWidget {
   const ReservationHistoryScreen({super.key});
 
@@ -49,19 +52,12 @@ class _ReservationHistoryScreenState extends State<ReservationHistoryScreen> {
                   buildWhen: (_, current) =>
                       current is! CustomerReservationActionSuccess,
                   builder: (context, state) {
+                    // Server totals — not the number of items loaded so far.
                     final active = state is CustomerReservationLoaded
-                        ? state.reservations
-                              .where(
-                                (r) => r.status == ReservationStatus.active,
-                              )
-                              .length
+                        ? state.upcoming.total
                         : 0;
                     final past = state is CustomerReservationLoaded
-                        ? state.reservations
-                              .where(
-                                (r) => r.status != ReservationStatus.active,
-                              )
-                              .length
+                        ? state.history.total
                         : 0;
                     return TabBar(
                       tabs: [
@@ -127,9 +123,8 @@ class _ReservationHistoryScreenState extends State<ReservationHistoryScreen> {
                   onRetry: () =>
                       context.read<CustomerReservationCubit>().fetchMine(),
                 ),
-              CustomerReservationLoaded(:final reservations) => _buildContent(
-                reservations,
-              ),
+              CustomerReservationLoaded(:final upcoming, :final history) =>
+                _buildContent(upcoming: upcoming, history: history),
               // CustomerReservationActionSuccess filtered by buildWhen — never reached.
               _ => const SizedBox.shrink(),
             };
@@ -139,15 +134,11 @@ class _ReservationHistoryScreenState extends State<ReservationHistoryScreen> {
     );
   }
 
-  Widget _buildContent(List<ReservationModel> reservations) {
+  Widget _buildContent({
+    required PagedList<ReservationModel> upcoming,
+    required PagedList<ReservationModel> history,
+  }) {
     final l10n = AppLocalizations.of(context)!;
-    final active =
-        reservations.where((r) => r.status == ReservationStatus.active).toList()
-          ..sort((a, b) => a.scheduledAt.compareTo(b.scheduledAt));
-
-    final past =
-        reservations.where((r) => r.status != ReservationStatus.active).toList()
-          ..sort((a, b) => b.scheduledAt.compareTo(a.scheduledAt));
 
     return ContainerBody(
       child: Column(
@@ -192,12 +183,14 @@ class _ReservationHistoryScreenState extends State<ReservationHistoryScreen> {
             child: TabBarView(
               children: [
                 _buildGrid(
-                  active,
+                  upcoming,
+                  view: ReservationView.upcoming,
                   emptyMessage: l10n.reservationHistoryEmptyUpcomingTitle,
                   emptyDetail: l10n.reservationHistoryEmptyUpcomingDetail,
                 ),
                 _buildGrid(
-                  past,
+                  history,
+                  view: ReservationView.history,
                   emptyMessage: l10n.reservationHistoryEmptyPastTitle,
                   emptyDetail: l10n.reservationHistoryEmptyPastDetail,
                 ),
@@ -210,10 +203,12 @@ class _ReservationHistoryScreenState extends State<ReservationHistoryScreen> {
   }
 
   Widget _buildGrid(
-    List<ReservationModel> reservations, {
+    PagedList<ReservationModel> slice, {
+    required ReservationView view,
     required String emptyMessage,
     required String emptyDetail,
   }) {
+    final reservations = slice.items;
     if (reservations.isEmpty) {
       return Center(
         child: Padding(
@@ -264,34 +259,62 @@ class _ReservationHistoryScreenState extends State<ReservationHistoryScreen> {
       );
     }
 
+    final cubit = context.read<CustomerReservationCubit>();
+    final footer = LoadMoreFooter(
+      list: slice,
+      onRetry: () => cubit.loadMore(view),
+    );
+
     final size = MediaQuery.sizeOf(context);
     // Phone: list (natural card height); tablet/desktop: 2/3-column grid.
     if (size.width < Breakpoints.md) {
-      return ListView.separated(
-        padding: const EdgeInsets.all(16),
-        itemCount: reservations.length,
-        separatorBuilder: (_, _) => const SizedBox(height: 12),
-        itemBuilder: (context, index) => ReservationCard(
-          reservation: reservations[index],
-          onTap: () =>
-              ReservationDetailSheet.show(context, reservations[index]),
+      return InfiniteScrollListener(
+        enabled: slice.canLoadMore,
+        onLoadMore: () => cubit.loadMore(view),
+        child: ListView.separated(
+          padding: const EdgeInsets.all(16),
+          // +1 for the load-more footer as the last row.
+          itemCount: reservations.length + 1,
+          separatorBuilder: (_, _) => const SizedBox(height: 12),
+          itemBuilder: (context, index) {
+            if (index == reservations.length) return footer;
+            return ReservationCard(
+              reservation: reservations[index],
+              onTap: () =>
+                  ReservationDetailSheet.show(context, reservations[index]),
+            );
+          },
         ),
       );
     }
 
     final crossAxisCount = size.width < Breakpoints.lg ? 2 : 3;
-    return GridView.builder(
-      padding: const EdgeInsets.all(16),
-      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: crossAxisCount,
-        mainAxisSpacing: 12,
-        crossAxisSpacing: 12,
-        childAspectRatio: 3.0,
-      ),
-      itemCount: reservations.length,
-      itemBuilder: (context, index) => ReservationCard(
-        reservation: reservations[index],
-        onTap: () => ReservationDetailSheet.show(context, reservations[index]),
+    // CustomScrollView (not GridView) so the footer can span the full width
+    // below the grid instead of occupying a grid cell.
+    return InfiniteScrollListener(
+      enabled: slice.canLoadMore,
+      onLoadMore: () => cubit.loadMore(view),
+      child: CustomScrollView(
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.all(16),
+            sliver: SliverGrid.builder(
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: crossAxisCount,
+                mainAxisSpacing: 12,
+                crossAxisSpacing: 12,
+                childAspectRatio: 3.0,
+              ),
+              itemCount: reservations.length,
+              itemBuilder: (context, index) => ReservationCard(
+                reservation: reservations[index],
+                onTap: () =>
+                    ReservationDetailSheet.show(context, reservations[index]),
+              ),
+            ),
+          ),
+          SliverToBoxAdapter(child: footer),
+        ],
       ),
     );
   }

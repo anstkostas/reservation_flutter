@@ -12,15 +12,23 @@ class RestaurantRepository {
 
   final RestaurantService _service;
 
-  /// Returns all restaurants as a list of [RestaurantModel].
+  /// Returns one page of [limit] restaurants (sorted by name) as a
+  /// [PagedResult] of [RestaurantModel]. Pass the previous page's
+  /// `meta.nextCursor` as [cursor] for the next page.
   ///
-  /// Throws [AppException] on network error.
-  Future<List<RestaurantModel>> getAll() async {
-    final data = await _service.getAll();
-    return data
-        .cast<Map<String, dynamic>>()
-        .map(RestaurantModel.fromJson)
-        .toList();
+  /// Throws [AppException] on network error or an invalid cursor.
+  Future<PagedResult<RestaurantModel>> getPage({
+    String? cursor,
+    required int limit,
+  }) async {
+    final page = await _service.getPage(cursor: cursor, limit: limit);
+    return PagedResult(
+      items: page.items
+          .cast<Map<String, dynamic>>()
+          .map(RestaurantModel.fromJson)
+          .toList(),
+      meta: PageMeta.fromJson(page.meta),
+    );
   }
 
   /// Returns the restaurant with [id] as a [RestaurantModel].

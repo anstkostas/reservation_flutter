@@ -13,6 +13,7 @@ import 'package:mocktail/mocktail.dart';
 
 import 'package:antigravity_client/models/models.dart';
 import 'package:antigravity_client/constants/error_codes.dart';
+import 'package:antigravity_client/constants/reservation_view.dart';
 import 'package:antigravity_client/constants/user_role.dart';
 import 'package:antigravity_client/app/router.dart';
 import 'package:antigravity_client/screens/auth/login_screen.dart';
@@ -65,8 +66,10 @@ void main() {
       when(
         () => mockAuth.login(any(), any()),
       ).thenAnswer((_) async => fakeCustomer);
-      // Required: RestaurantListScreen.initState calls fetchAll() which calls getAll().
-      when(() => mockRestaurants.getAll()).thenAnswer((_) async => []);
+      // Required: RestaurantListScreen.initState calls fetchFirstPage() which calls getPage().
+      when(
+        () => mockRestaurants.getPage(limit: any(named: 'limit')),
+      ).thenAnswer((_) async => singlePage(<RestaurantModel>[]));
 
       await pumpApp(
         tester,
@@ -139,10 +142,15 @@ void main() {
       // correctly for the owner role.
       when(() => mockAuth.getMe()).thenAnswer((_) async => fakeOwner);
       // Required: OwnerDashboardScreen.initState calls fetchOwner() which
-      // calls getOwnerReservations().
-      when(
-        () => mockReservations.getOwnerReservations(),
-      ).thenAnswer((_) async => []);
+      // calls getOwnerReservationsPage() once per view.
+      for (final view in ReservationView.values) {
+        when(
+          () => mockReservations.getOwnerReservationsPage(
+            view: view,
+            limit: any(named: 'limit'),
+          ),
+        ).thenAnswer((_) async => singlePage(<ReservationModel>[]));
+      }
 
       await pumpApp(
         tester,
@@ -164,7 +172,9 @@ void main() {
       when(() => mockAuth.getMe()).thenAnswer((_) async => fakeCustomer);
       when(() => mockAuth.logout()).thenAnswer((_) async {});
       // Required: RestaurantListScreen is the post-login landing page.
-      when(() => mockRestaurants.getAll()).thenAnswer((_) async => []);
+      when(
+        () => mockRestaurants.getPage(limit: any(named: 'limit')),
+      ).thenAnswer((_) async => singlePage(<RestaurantModel>[]));
 
       await pumpApp(
         tester,

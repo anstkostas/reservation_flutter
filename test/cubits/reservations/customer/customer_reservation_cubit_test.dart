@@ -1,12 +1,17 @@
 /// Unit tests for CustomerReservationCubit.
 /// Type: unit (repository mocked with mocktail).
-/// Covers: fetchMine success (Loading → Loaded) + failure (Loading → Failure);
-///   create success (dual-emit Loading → ActionSuccess → Loaded) + failure (re-fetch skipped);
-///   update success (dual-emit Loading → ActionSuccess → Loaded) + failure (re-fetch skipped);
-///   cancel success (dual-emit Loading → ActionSuccess → Loaded) + failure (re-fetch skipped);
-///   failure states thread message and code;
-///   isClosed-guard: fetchMine pre-Loaded, create pre-ActionSuccess, create pre-Loaded;
-///   failure with null code (fetchMine + create).
+/// Oracle: cursor-pagination plan §Phase 3 (3.3 cubit rules, 3.6 cases) —
+///   page size 50; first pages of both views via one Loaded(upcoming, history);
+///   actions keep Loading → ActionSuccess → Loaded and reload both first pages
+///   (BRAIN_INDEX dual-emit gotcha); loadMore guards, synchronous isLoadingMore
+///   emit, failure keeps items + sets loadMoreFailed (never Failure). Other-tab
+///   preservation and the stale-page drop come from the loadMore dartdoc.
+/// Covers: fetchMine success / failure (with + null code); create, update,
+///   cancel success (dual-emit, both first pages re-fetched) + failure
+///   (re-fetch skipped); loadMore append per view, guards (loading, no more,
+///   not Loaded), failure flag, concurrent loadMore on both tabs, page dropped
+///   when a cancel reloaded the tabs meanwhile; isClosed-guard: fetchMine
+///   pre-Loaded, create pre-ActionSuccess, create pre-Loaded.
 /// Not yet covered: catch-block isClosed guard (all methods — closing cubit between throw
 ///   and catch is not realistically testable with blocTest); ActionSuccess guard for update
 ///   and cancel (structurally identical to create — representative coverage applied).
@@ -19,41 +24,120 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
 import 'package:antigravity_client/constants/reservation_status.dart';
+import 'package:antigravity_client/constants/reservation_view.dart';
 import 'package:antigravity_client/cubits/reservations/customer/customer_reservation_cubit.dart';
 import 'package:antigravity_client/models/models.dart';
 import 'package:antigravity_client/repositories/reservation_repository.dart';
 
 class MockReservationRepository extends Mock implements ReservationRepository {}
 
+/// Plan §Key decisions: reservations are requested 50 per page.
+const _pageSize = 50;
+
 void main() {
   late MockReservationRepository repo;
 
   setUp(() => repo = MockReservationRepository());
 
+  final up1 = _buildReservation('up1', ReservationStatus.active);
+  final up2 = _buildReservation('up2', ReservationStatus.active);
+  final hi1 = _buildReservation('hi1', ReservationStatus.completed);
+  final hi2 = _buildReservation('hi2', ReservationStatus.canceled);
+
+  final upcomingFirstPage = PagedResult(
+    items: [up1],
+    meta: const PageMeta(nextCursor: 'u-c1', hasMore: true, total: 2),
+  );
+  final historyFirstPage = PagedResult(
+    items: [hi1],
+    meta: const PageMeta(nextCursor: 'h-c1', hasMore: true, total: 2),
+  );
+  final upcomingLoaded = PagedList<ReservationModel>(
+    items: [up1],
+    nextCursor: 'u-c1',
+    hasMore: true,
+    total: 2,
+  );
+  final historyLoaded = PagedList<ReservationModel>(
+    items: [hi1],
+    nextCursor: 'h-c1',
+    hasMore: true,
+    total: 2,
+  );
+  final loaded = CustomerReservationLoaded(
+    upcoming: upcomingLoaded,
+    history: historyLoaded,
+  );
+
+  void stubFirstPages() {
+    when(
+      () => repo.getMyReservationsPage(
+        view: ReservationView.upcoming,
+        limit: _pageSize,
+      ),
+    ).thenAnswer((_) async => upcomingFirstPage);
+    when(
+      () => repo.getMyReservationsPage(
+        view: ReservationView.history,
+        limit: _pageSize,
+      ),
+    ).thenAnswer((_) async => historyFirstPage);
+  }
+
+  void verifyFirstPagesFetchedOnce() {
+    verify(
+      () => repo.getMyReservationsPage(
+        view: ReservationView.upcoming,
+        limit: _pageSize,
+      ),
+    ).called(1);
+    verify(
+      () => repo.getMyReservationsPage(
+        view: ReservationView.history,
+        limit: _pageSize,
+      ),
+    ).called(1);
+  }
+
+  void verifyNoPageFetched() {
+    verifyNever(
+      () => repo.getMyReservationsPage(
+        view: any(named: 'view'),
+        cursor: any(named: 'cursor'),
+        limit: any(named: 'limit'),
+      ),
+    );
+  }
+
+  setUpAll(() => registerFallbackValue(ReservationView.upcoming));
+
   group('fetchMine', () {
     blocTest<CustomerReservationCubit, CustomerReservationState>(
-      'emits [Loading, Loaded] when the fetch succeeds',
-      setUp: () => when(
-        () => repo.getMyReservations(),
-      ).thenAnswer((_) async => const <ReservationModel>[]),
+      'emits [Loading, Loaded] with the first page of both tabs',
+      setUp: stubFirstPages,
       build: () => CustomerReservationCubit(repo),
       act: (cubit) => cubit.fetchMine(),
-      expect: () => const [
-        CustomerReservationLoading(),
-        CustomerReservationLoaded([]),
-      ],
-      verify: (_) => verify(() => repo.getMyReservations()).called(1),
+      expect: () => [const CustomerReservationLoading(), loaded],
+      verify: (_) => verifyFirstPagesFetchedOnce(),
     );
 
     blocTest<CustomerReservationCubit, CustomerReservationState>(
-      'emits [Loading, Failure] carrying message and code when the fetch throws',
-      setUp: () => when(() => repo.getMyReservations()).thenThrow(
-        const AppException(
-          message: 'Server error',
-          statusCode: 500,
-          code: 'INTERNAL',
-        ),
-      ),
+      'emits [Loading, Failure] carrying message and code when a fetch throws',
+      setUp: () {
+        stubFirstPages();
+        when(
+          () => repo.getMyReservationsPage(
+            view: ReservationView.history,
+            limit: _pageSize,
+          ),
+        ).thenThrow(
+          const AppException(
+            message: 'Server error',
+            statusCode: 500,
+            code: 'INTERNAL',
+          ),
+        );
+      },
       build: () => CustomerReservationCubit(repo),
       act: (cubit) => cubit.fetchMine(),
       expect: () => const [
@@ -67,7 +151,7 @@ void main() {
     final scheduledAt = DateTime(2026, 8, 15, 19, 30);
 
     blocTest<CustomerReservationCubit, CustomerReservationState>(
-      'emits [Loading, ActionSuccess, Loaded] when create succeeds',
+      'emits [Loading, ActionSuccess, Loaded] with fresh first pages when create succeeds',
       setUp: () {
         when(
           () => repo.create(
@@ -75,10 +159,8 @@ void main() {
             scheduledAt: scheduledAt,
             people: 2,
           ),
-        ).thenAnswer((_) async => _buildReservation());
-        when(
-          () => repo.getMyReservations(),
-        ).thenAnswer((_) async => const <ReservationModel>[]);
+        ).thenAnswer((_) async => up1);
+        stubFirstPages();
       },
       build: () => CustomerReservationCubit(repo),
       act: (cubit) => cubit.create(
@@ -86,10 +168,10 @@ void main() {
         scheduledAt: scheduledAt,
         people: 2,
       ),
-      expect: () => const [
-        CustomerReservationLoading(),
-        CustomerReservationActionSuccess(),
-        CustomerReservationLoaded([]),
+      expect: () => [
+        const CustomerReservationLoading(),
+        const CustomerReservationActionSuccess(),
+        loaded,
       ],
       verify: (_) {
         verify(
@@ -99,7 +181,7 @@ void main() {
             people: 2,
           ),
         ).called(1);
-        verify(() => repo.getMyReservations()).called(1);
+        verifyFirstPagesFetchedOnce();
       },
     );
 
@@ -129,7 +211,7 @@ void main() {
         CustomerReservationLoading(),
         CustomerReservationFailure('Conflict', code: 'CONFLICT'),
       ],
-      verify: (_) => verifyNever(() => repo.getMyReservations()),
+      verify: (_) => verifyNoPageFetched(),
     );
   });
 
@@ -137,28 +219,26 @@ void main() {
     final scheduledAt = DateTime(2026, 8, 20, 20);
 
     blocTest<CustomerReservationCubit, CustomerReservationState>(
-      'emits [Loading, ActionSuccess, Loaded] when update succeeds',
+      'emits [Loading, ActionSuccess, Loaded] with fresh first pages when update succeeds',
       setUp: () {
         when(
-          () => repo.update(id: 'r1', scheduledAt: scheduledAt, people: 3),
-        ).thenAnswer((_) async => _buildReservation());
-        when(
-          () => repo.getMyReservations(),
-        ).thenAnswer((_) async => const <ReservationModel>[]);
+          () => repo.update(id: 'up1', scheduledAt: scheduledAt, people: 3),
+        ).thenAnswer((_) async => up1);
+        stubFirstPages();
       },
       build: () => CustomerReservationCubit(repo),
       act: (cubit) =>
-          cubit.update(id: 'r1', scheduledAt: scheduledAt, people: 3),
-      expect: () => const [
-        CustomerReservationLoading(),
-        CustomerReservationActionSuccess(),
-        CustomerReservationLoaded([]),
+          cubit.update(id: 'up1', scheduledAt: scheduledAt, people: 3),
+      expect: () => [
+        const CustomerReservationLoading(),
+        const CustomerReservationActionSuccess(),
+        loaded,
       ],
       verify: (_) {
         verify(
-          () => repo.update(id: 'r1', scheduledAt: scheduledAt, people: 3),
+          () => repo.update(id: 'up1', scheduledAt: scheduledAt, people: 3),
         ).called(1);
-        verify(() => repo.getMyReservations()).called(1);
+        verifyFirstPagesFetchedOnce();
       },
     );
 
@@ -166,7 +246,7 @@ void main() {
       'emits [Loading, Failure] and skips the re-fetch when update throws',
       setUp: () =>
           when(
-            () => repo.update(id: 'r1', scheduledAt: scheduledAt, people: 3),
+            () => repo.update(id: 'up1', scheduledAt: scheduledAt, people: 3),
           ).thenThrow(
             const AppException(
               message: 'Not found',
@@ -176,40 +256,38 @@ void main() {
           ),
       build: () => CustomerReservationCubit(repo),
       act: (cubit) =>
-          cubit.update(id: 'r1', scheduledAt: scheduledAt, people: 3),
+          cubit.update(id: 'up1', scheduledAt: scheduledAt, people: 3),
       expect: () => const [
         CustomerReservationLoading(),
         CustomerReservationFailure('Not found', code: 'NOT_FOUND'),
       ],
-      verify: (_) => verifyNever(() => repo.getMyReservations()),
+      verify: (_) => verifyNoPageFetched(),
     );
   });
 
   group('cancel', () {
     blocTest<CustomerReservationCubit, CustomerReservationState>(
-      'emits [Loading, ActionSuccess, Loaded] when cancel succeeds',
+      'emits [Loading, ActionSuccess, Loaded] with fresh first pages when cancel succeeds',
       setUp: () {
-        when(() => repo.cancel('r1')).thenAnswer((_) async {});
-        when(
-          () => repo.getMyReservations(),
-        ).thenAnswer((_) async => const <ReservationModel>[]);
+        when(() => repo.cancel('up1')).thenAnswer((_) async {});
+        stubFirstPages();
       },
       build: () => CustomerReservationCubit(repo),
-      act: (cubit) => cubit.cancel('r1'),
-      expect: () => const [
-        CustomerReservationLoading(),
-        CustomerReservationActionSuccess(),
-        CustomerReservationLoaded([]),
+      act: (cubit) => cubit.cancel('up1'),
+      expect: () => [
+        const CustomerReservationLoading(),
+        const CustomerReservationActionSuccess(),
+        loaded,
       ],
       verify: (_) {
-        verify(() => repo.cancel('r1')).called(1);
-        verify(() => repo.getMyReservations()).called(1);
+        verify(() => repo.cancel('up1')).called(1);
+        verifyFirstPagesFetchedOnce();
       },
     );
 
     blocTest<CustomerReservationCubit, CustomerReservationState>(
       'emits [Loading, Failure] and skips the re-fetch when cancel throws',
-      setUp: () => when(() => repo.cancel('r1')).thenThrow(
+      setUp: () => when(() => repo.cancel('up1')).thenThrow(
         const AppException(
           message: 'Not found',
           statusCode: 404,
@@ -217,32 +295,238 @@ void main() {
         ),
       ),
       build: () => CustomerReservationCubit(repo),
-      act: (cubit) => cubit.cancel('r1'),
+      act: (cubit) => cubit.cancel('up1'),
       expect: () => const [
         CustomerReservationLoading(),
         CustomerReservationFailure('Not found', code: 'NOT_FOUND'),
       ],
-      verify: (_) => verifyNever(() => repo.getMyReservations()),
+      verify: (_) => verifyNoPageFetched(),
+    );
+  });
+
+  group('loadMore', () {
+    final upcomingSecondPage = PagedResult(
+      items: [up2],
+      meta: const PageMeta(hasMore: false, total: 2),
+    );
+    final historySecondPage = PagedResult(
+      items: [hi2],
+      meta: const PageMeta(hasMore: false, total: 2),
+    );
+    final upcomingComplete = PagedList<ReservationModel>(
+      items: [up1, up2],
+      hasMore: false,
+      total: 2,
+    );
+    final historyComplete = PagedList<ReservationModel>(
+      items: [hi1, hi2],
+      hasMore: false,
+      total: 2,
+    );
+
+    blocTest<CustomerReservationCubit, CustomerReservationState>(
+      'appends the next upcoming page; the history slice is untouched',
+      setUp: () => when(
+        () => repo.getMyReservationsPage(
+          view: ReservationView.upcoming,
+          cursor: 'u-c1',
+          limit: _pageSize,
+        ),
+      ).thenAnswer((_) async => upcomingSecondPage),
+      build: () => CustomerReservationCubit(repo),
+      seed: () => loaded,
+      act: (cubit) => cubit.loadMore(ReservationView.upcoming),
+      expect: () => [
+        CustomerReservationLoaded(
+          upcoming: upcomingLoaded.copyWith(isLoadingMore: true),
+          history: historyLoaded,
+        ),
+        CustomerReservationLoaded(
+          upcoming: upcomingComplete,
+          history: historyLoaded,
+        ),
+      ],
+    );
+
+    blocTest<CustomerReservationCubit, CustomerReservationState>(
+      'appends the next history page with the history cursor',
+      setUp: () => when(
+        () => repo.getMyReservationsPage(
+          view: ReservationView.history,
+          cursor: 'h-c1',
+          limit: _pageSize,
+        ),
+      ).thenAnswer((_) async => historySecondPage),
+      build: () => CustomerReservationCubit(repo),
+      seed: () => loaded,
+      act: (cubit) => cubit.loadMore(ReservationView.history),
+      expect: () => [
+        CustomerReservationLoaded(
+          upcoming: upcomingLoaded,
+          history: historyLoaded.copyWith(isLoadingMore: true),
+        ),
+        CustomerReservationLoaded(
+          upcoming: upcomingLoaded,
+          history: historyComplete,
+        ),
+      ],
+    );
+
+    blocTest<CustomerReservationCubit, CustomerReservationState>(
+      'loads both tabs concurrently without one overwriting the other',
+      setUp: () {
+        when(
+          () => repo.getMyReservationsPage(
+            view: ReservationView.upcoming,
+            cursor: 'u-c1',
+            limit: _pageSize,
+          ),
+        ).thenAnswer((_) async => upcomingSecondPage);
+        when(
+          () => repo.getMyReservationsPage(
+            view: ReservationView.history,
+            cursor: 'h-c1',
+            limit: _pageSize,
+          ),
+        ).thenAnswer((_) async => historySecondPage);
+      },
+      build: () => CustomerReservationCubit(repo),
+      seed: () => loaded,
+      act: (cubit) => Future.wait([
+        cubit.loadMore(ReservationView.upcoming),
+        cubit.loadMore(ReservationView.history),
+      ]),
+      verify: (cubit) => expect(
+        cubit.state,
+        CustomerReservationLoaded(
+          upcoming: upcomingComplete,
+          history: historyComplete,
+        ),
+      ),
+    );
+
+    blocTest<CustomerReservationCubit, CustomerReservationState>(
+      'is ignored while that tab is already loading',
+      build: () => CustomerReservationCubit(repo),
+      seed: () => CustomerReservationLoaded(
+        upcoming: upcomingLoaded.copyWith(isLoadingMore: true),
+        history: historyLoaded,
+      ),
+      act: (cubit) => cubit.loadMore(ReservationView.upcoming),
+      expect: () => const <CustomerReservationState>[],
+      verify: (_) => verifyNoPageFetched(),
+    );
+
+    blocTest<CustomerReservationCubit, CustomerReservationState>(
+      'is ignored when that tab has no more pages',
+      build: () => CustomerReservationCubit(repo),
+      seed: () => CustomerReservationLoaded(
+        upcoming: upcomingComplete,
+        history: historyLoaded,
+      ),
+      act: (cubit) => cubit.loadMore(ReservationView.upcoming),
+      expect: () => const <CustomerReservationState>[],
+      verify: (_) => verifyNoPageFetched(),
+    );
+
+    blocTest<CustomerReservationCubit, CustomerReservationState>(
+      'is ignored before the first pages have loaded',
+      build: () => CustomerReservationCubit(repo),
+      act: (cubit) => cubit.loadMore(ReservationView.upcoming),
+      expect: () => const <CustomerReservationState>[],
+      verify: (_) => verifyNoPageFetched(),
+    );
+
+    blocTest<CustomerReservationCubit, CustomerReservationState>(
+      'on failure keeps the items and sets loadMoreFailed — never Failure',
+      setUp: () => when(
+        () => repo.getMyReservationsPage(
+          view: ReservationView.upcoming,
+          cursor: 'u-c1',
+          limit: _pageSize,
+        ),
+      ).thenThrow(const AppException(message: 'boom', statusCode: 500)),
+      build: () => CustomerReservationCubit(repo),
+      seed: () => loaded,
+      act: (cubit) => cubit.loadMore(ReservationView.upcoming),
+      expect: () => [
+        CustomerReservationLoaded(
+          upcoming: upcomingLoaded.copyWith(isLoadingMore: true),
+          history: historyLoaded,
+        ),
+        CustomerReservationLoaded(
+          upcoming: upcomingLoaded.copyWith(loadMoreFailed: true),
+          history: historyLoaded,
+        ),
+      ],
+    );
+  });
+
+  group('loadMore stale result', () {
+    late Completer<PagedResult<ReservationModel>> nextPageCompleter;
+
+    // loadMore dartdoc: a page requested before the tabs were reloaded (here
+    // by a cancel) must not be appended to the fresh first page.
+    blocTest<CustomerReservationCubit, CustomerReservationState>(
+      'drops the next page when a cancel reloaded the tabs while it was in flight',
+      setUp: () {
+        nextPageCompleter = Completer();
+        when(
+          () => repo.getMyReservationsPage(
+            view: ReservationView.upcoming,
+            cursor: 'u-c1',
+            limit: _pageSize,
+          ),
+        ).thenAnswer((_) => nextPageCompleter.future);
+        when(() => repo.cancel('up1')).thenAnswer((_) async {});
+        stubFirstPages();
+      },
+      build: () => CustomerReservationCubit(repo),
+      seed: () => loaded,
+      act: (cubit) async {
+        unawaited(cubit.loadMore(ReservationView.upcoming));
+        await cubit.cancel('up1');
+        nextPageCompleter.complete(
+          PagedResult(
+            items: [up2],
+            meta: const PageMeta(hasMore: false, total: 2),
+          ),
+        );
+        await Future<void>.delayed(Duration.zero);
+      },
+      expect: () => [
+        CustomerReservationLoaded(
+          upcoming: upcomingLoaded.copyWith(isLoadingMore: true),
+          history: historyLoaded,
+        ),
+        const CustomerReservationLoading(),
+        const CustomerReservationActionSuccess(),
+        loaded,
+      ],
     );
   });
 
   group('isClosed-guard', () {
     late Completer<ReservationModel> createCompleter;
-    late Completer<List<ReservationModel>> fetchCompleter;
+    late Completer<PagedResult<ReservationModel>> fetchCompleter;
 
     blocTest<CustomerReservationCubit, CustomerReservationState>(
       'fetchMine: emits only [Loading] when closed before the fetch result arrives',
       setUp: () {
+        stubFirstPages();
         fetchCompleter = Completer();
         when(
-          () => repo.getMyReservations(),
+          () => repo.getMyReservationsPage(
+            view: ReservationView.upcoming,
+            limit: _pageSize,
+          ),
         ).thenAnswer((_) => fetchCompleter.future);
       },
       build: () => CustomerReservationCubit(repo),
       act: (cubit) async {
         unawaited(cubit.fetchMine());
         await cubit.close();
-        fetchCompleter.complete([]);
+        fetchCompleter.complete(upcomingFirstPage);
       },
       expect: () => const [CustomerReservationLoading()],
     );
@@ -269,7 +553,7 @@ void main() {
           ),
         );
         await cubit.close();
-        createCompleter.complete(_buildReservation());
+        createCompleter.complete(up1);
       },
       expect: () => const [CustomerReservationLoading()],
     );
@@ -278,16 +562,20 @@ void main() {
       'create: emits [Loading, ActionSuccess] when closed after create succeeds '
       'but before re-fetch result arrives',
       setUp: () {
-        fetchCompleter = Completer();
         when(
           () => repo.create(
             restaurantId: 'rest1',
             scheduledAt: DateTime(2026, 8, 15, 19, 30),
             people: 2,
           ),
-        ).thenAnswer((_) async => _buildReservation());
+        ).thenAnswer((_) async => up1);
+        stubFirstPages();
+        fetchCompleter = Completer();
         when(
-          () => repo.getMyReservations(),
+          () => repo.getMyReservationsPage(
+            view: ReservationView.upcoming,
+            limit: _pageSize,
+          ),
         ).thenAnswer((_) => fetchCompleter.future);
       },
       build: () => CustomerReservationCubit(repo),
@@ -300,10 +588,10 @@ void main() {
           ),
         );
         // yield to the event loop so create() completes and ActionSuccess is emitted
-        // before getMyReservations() suspends on fetchCompleter
+        // before the first-page re-fetch suspends on fetchCompleter
         await Future<void>.delayed(Duration.zero);
         await cubit.close();
-        fetchCompleter.complete([]);
+        fetchCompleter.complete(upcomingFirstPage);
       },
       expect: () => const [
         CustomerReservationLoading(),
@@ -315,9 +603,15 @@ void main() {
   group('failure with null code', () {
     blocTest<CustomerReservationCubit, CustomerReservationState>(
       'fetchMine: emits [Loading, Failure] carrying null code when AppException omits code',
-      setUp: () => when(() => repo.getMyReservations()).thenThrow(
-        const AppException(message: 'Service unavailable', statusCode: 503),
-      ),
+      setUp: () =>
+          when(
+            () => repo.getMyReservationsPage(
+              view: any(named: 'view'),
+              limit: _pageSize,
+            ),
+          ).thenThrow(
+            const AppException(message: 'Service unavailable', statusCode: 503),
+          ),
       build: () => CustomerReservationCubit(repo),
       act: (cubit) => cubit.fetchMine(),
       expect: () => const [
@@ -352,13 +646,13 @@ void main() {
   });
 }
 
-/// Builds a minimal [ReservationModel] for mutation stub return values.
-/// The cubit discards mutation return values — field accuracy is not asserted.
-ReservationModel _buildReservation() => ReservationModel(
-  id: 'r1',
-  restaurantId: 'rest1',
-  customerId: 'c1',
-  scheduledAt: DateTime(2026, 8, 15, 19, 30),
-  people: 2,
-  status: ReservationStatus.active,
-);
+/// Builds a minimal [ReservationModel] fixture with the given [id] + [status].
+ReservationModel _buildReservation(String id, ReservationStatus status) =>
+    ReservationModel(
+      id: id,
+      restaurantId: 'rest1',
+      customerId: 'c1',
+      scheduledAt: DateTime(2026, 8, 15, 19, 30),
+      people: 2,
+      status: status,
+    );

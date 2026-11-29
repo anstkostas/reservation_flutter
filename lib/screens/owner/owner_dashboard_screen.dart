@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:antigravity_client/constants/breakpoints.dart';
-import 'package:antigravity_client/constants/reservation_status.dart';
+import 'package:antigravity_client/constants/pagination.dart';
+import 'package:antigravity_client/constants/reservation_view.dart';
 import 'package:antigravity_client/l10n/app_localizations.dart';
 import 'package:antigravity_client/cubits/reservations/owner/owner_reservation_cubit.dart';
 import 'package:antigravity_client/layouts/app_navbar.dart';
@@ -15,9 +18,12 @@ import 'package:antigravity_client/widgets/owner/reservation_table_mobile.dart';
 /// The owner's main dashboard — shows all reservations for their restaurant.
 ///
 /// Fetches reservations on mount. Supports:
-/// - **Tabs:** Active (upcoming, sorted ASC) and History (past, sorted DESC).
-/// - **Search:** Client-side filter by customer name or email, scoped to the
-///   current tab's visible list.
+/// - **Tabs:** Active (upcoming, soonest first) and History (newest first) —
+///   each a server-filtered list that loads further pages on scroll. Tab
+///   labels show the server's `total` per tab.
+/// - **Search:** Server-side, by customer first name, last name or email,
+///   applied to both tabs. Debounced so typing doesn't fire one request per
+///   keystroke.
 /// - **Responsive layout:** Search field sits to the right of the header on
 ///   tablet/desktop and spans full width below the title on phone.
 class OwnerDashboardScreen extends StatefulWidget {
@@ -28,32 +34,34 @@ class OwnerDashboardScreen extends StatefulWidget {
 }
 
 class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
+  static const _searchDebounceDelay = Duration(milliseconds: 300);
+
   final _searchController = TextEditingController();
-  String _searchTerm = '';
+  Timer? _searchDebounce;
 
   @override
   void initState() {
     super.initState();
-    context.read<OwnerReservationCubit>().fetchOwner();
+    final cubit = context.read<OwnerReservationCubit>();
+    // The cubit is app-level and keeps its search term across navigation —
+    // show that term so the field matches what the lists are filtered by.
+    _searchController.text = cubit.searchTerm;
+    cubit.fetchOwner();
   }
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _searchController.dispose();
     super.dispose();
   }
 
-  /// Filters [reservations] by customer name or email against [_searchTerm].
-  List<ReservationModel> _filter(List<ReservationModel> reservations) {
-    if (_searchTerm.isEmpty) return reservations;
-    final term = _searchTerm.toLowerCase();
-    return reservations.where((r) {
-      final name =
-          '${r.customer?.firstname ?? ''} ${r.customer?.lastname ?? ''}'
-              .toLowerCase();
-      final email = (r.customer?.email ?? '').toLowerCase();
-      return name.contains(term) || email.contains(term);
-    }).toList();
+  /// Restarts the debounce timer; only the last keystroke within
+  /// [_searchDebounceDelay] reaches the cubit.
+  void _onSearchChanged(String value) {
+    _searchDebounce?.cancel();
+    final cubit = context.read<OwnerReservationCubit>();
+    _searchDebounce = Timer(_searchDebounceDelay, () => cubit.setSearch(value));
   }
 
   @override
@@ -68,17 +76,14 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
               buildWhen: (_, current) =>
                   current is! OwnerReservationActionSuccess,
               builder: (context, state) {
-                // Compute tab counts from filtered data so they stay in sync
-                // with the search field even between BLoC state changes.
-                final all = state is OwnerReservationLoaded
-                    ? _filter(state.reservations)
-                    : <ReservationModel>[];
-                final activeCount = all
-                    .where((r) => r.status == ReservationStatus.active)
-                    .length;
-                final historyCount = all
-                    .where((r) => r.status != ReservationStatus.active)
-                    .length;
+                // Server totals for the current search — not the number of
+                // items loaded so far.
+                final activeCount = state is OwnerReservationLoaded
+                    ? state.upcoming.total
+                    : 0;
+                final historyCount = state is OwnerReservationLoaded
+                    ? state.history.total
+                    : 0;
 
                 return TabBar(
                   tabs: [
@@ -142,9 +147,8 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
                   onRetry: () =>
                       context.read<OwnerReservationCubit>().fetchOwner(),
                 ),
-              OwnerReservationLoaded(:final reservations) => _buildContent(
-                reservations,
-              ),
+              OwnerReservationLoaded(:final upcoming, :final history) =>
+                _buildContent(upcoming: upcoming, history: history),
               // ActionSuccess filtered by buildWhen — never reached.
               _ => const SizedBox.shrink(),
             };
@@ -154,17 +158,10 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
     );
   }
 
-  Widget _buildContent(List<ReservationModel> reservations) {
-    final filtered = _filter(reservations);
-
-    final active =
-        filtered.where((r) => r.status == ReservationStatus.active).toList()
-          ..sort((a, b) => a.scheduledAt.compareTo(b.scheduledAt));
-
-    final history =
-        filtered.where((r) => r.status != ReservationStatus.active).toList()
-          ..sort((a, b) => b.scheduledAt.compareTo(a.scheduledAt));
-
+  Widget _buildContent({
+    required PagedList<ReservationModel> upcoming,
+    required PagedList<ReservationModel> history,
+  }) {
     final isPhone = MediaQuery.sizeOf(context).width < Breakpoints.md;
 
     return Column(
@@ -201,8 +198,18 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
         Expanded(
           child: TabBarView(
             children: [
-              _buildTabContent(active, showActions: true, isPhone: isPhone),
-              _buildTabContent(history, showActions: false, isPhone: isPhone),
+              _buildTabContent(
+                upcoming,
+                view: ReservationView.upcoming,
+                showActions: true,
+                isPhone: isPhone,
+              ),
+              _buildTabContent(
+                history,
+                view: ReservationView.history,
+                showActions: false,
+                isPhone: isPhone,
+              ),
             ],
           ),
         ),
@@ -237,7 +244,13 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
   Widget _buildSearchField() {
     return TextField(
       controller: _searchController,
-      onChanged: (value) => setState(() => _searchTerm = value),
+      onChanged: _onSearchChanged,
+      // The backend rejects a longer `search` with 400 — which would leave
+      // the dashboard on an error view with no field to shorten the term.
+      maxLength: SearchLimits.maxLength,
+      // No visible counter: returning null also removes the space it reserves.
+      buildCounter:
+          (_, {required currentLength, required isFocused, maxLength}) => null,
       decoration: InputDecoration(
         hintText: AppLocalizations.of(context)!.ownerDashboardSearchHint,
         prefixIcon: const Icon(Icons.search, size: 20),
@@ -252,18 +265,21 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
   }
 
   Widget _buildTabContent(
-    List<ReservationModel> reservations, {
+    PagedList<ReservationModel> slice, {
+    required ReservationView view,
     required bool showActions,
     required bool isPhone,
   }) {
     if (isPhone) {
       return ReservationTableMobile(
-        reservations: reservations,
+        reservations: slice,
+        view: view,
         showActions: showActions,
       );
     }
     return ReservationTable(
-      reservations: reservations,
+      reservations: slice,
+      view: view,
       showActions: showActions,
     );
   }

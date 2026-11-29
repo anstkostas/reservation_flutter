@@ -1,4 +1,5 @@
 import 'package:antigravity_client/constants/reservation_status.dart';
+import 'package:antigravity_client/constants/reservation_view.dart';
 import 'package:antigravity_client/models/models.dart';
 import 'package:antigravity_client/services/reservation_service.dart';
 
@@ -14,26 +15,54 @@ class ReservationRepository {
 
   final ReservationService _service;
 
-  /// Returns all active reservations for the authenticated customer.
+  /// Returns one page of [limit] reservations of the authenticated customer
+  /// for [view] (server-side filter + sort). Pass the previous page's
+  /// `meta.nextCursor` as [cursor] for the next page.
   ///
-  /// Throws [AppException] on network error.
-  Future<List<ReservationModel>> getMyReservations() async {
-    final data = await _service.getMyReservations();
-    return data
-        .cast<Map<String, dynamic>>()
-        .map(ReservationModel.fromJson)
-        .toList();
+  /// Throws [AppException] on network error or an invalid cursor.
+  Future<PagedResult<ReservationModel>> getMyReservationsPage({
+    required ReservationView view,
+    String? cursor,
+    required int limit,
+  }) async {
+    final page = await _service.getMyReservationsPage(
+      view: view,
+      cursor: cursor,
+      limit: limit,
+    );
+    return _toPagedResult(page);
   }
 
-  /// Returns all reservations for the authenticated owner's restaurant.
+  /// Returns one page of [limit] reservations of the authenticated owner's
+  /// restaurant for [view], narrowed by the customer [search] term (server-side).
+  /// Pass the previous page's `meta.nextCursor` as [cursor] for the next page.
   ///
-  /// Throws [AppException] on network error.
-  Future<List<ReservationModel>> getOwnerReservations() async {
-    final data = await _service.getOwnerReservations();
-    return data
-        .cast<Map<String, dynamic>>()
-        .map(ReservationModel.fromJson)
-        .toList();
+  /// Throws [AppException] on network error or an invalid cursor.
+  Future<PagedResult<ReservationModel>> getOwnerReservationsPage({
+    required ReservationView view,
+    String? search,
+    String? cursor,
+    required int limit,
+  }) async {
+    final page = await _service.getOwnerReservationsPage(
+      view: view,
+      search: search,
+      cursor: cursor,
+      limit: limit,
+    );
+    return _toPagedResult(page);
+  }
+
+  PagedResult<ReservationModel> _toPagedResult(
+    ({List<dynamic> items, Map<String, dynamic> meta}) page,
+  ) {
+    return PagedResult(
+      items: page.items
+          .cast<Map<String, dynamic>>()
+          .map(ReservationModel.fromJson)
+          .toList(),
+      meta: PageMeta.fromJson(page.meta),
+    );
   }
 
   /// Creates a reservation at [restaurantId] and returns the created [ReservationModel].
