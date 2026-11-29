@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart' show Element, ModalRoute;
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
@@ -16,8 +17,27 @@ import 'package:antigravity_client/repositories/restaurant_repository.dart';
 
 import 'mock_repositories.dart';
 
-/// Pumps [tester] in fixed [step] increments until [finder] matches at least
-/// one widget. Throws if the widget is not found within [maxTries] steps.
+/// True when [element] is in the top route of its navigator and that route's
+/// transition has finished — or is not inside a route at all (a SnackBar lives
+/// in the app-level ScaffoldMessenger, above the Navigator).
+///
+/// `isCurrent` matters after a push: the covered route still matches finders
+/// until the new route's animation ends, and its own animation completed long
+/// ago — so "animation completed" alone would accept the stale match.
+bool _isInSettledRoute(Element element) {
+  final route = ModalRoute.of(element);
+  if (route == null) return true;
+  return route.isCurrent && (route.animation?.isCompleted ?? true);
+}
+
+/// Pumps [tester] in fixed [step] increments until [finder] matches a widget
+/// in the current route, with that route's transition finished. Throws if
+/// that does not happen within [maxTries] steps.
+///
+/// Waiting for the transition matters in the live (macOS) binding: frames are
+/// real time, so a widget can be found — and [pumpAndSettle] can return —
+/// while the previous route is still onstage, and a tap or count assertion
+/// then sees both routes.
 ///
 /// Use instead of [pumpAndSettle] whenever a continuous animation
 /// (e.g. CircularProgressIndicator) would prevent pumpAndSettle from settling.
@@ -36,10 +56,39 @@ Future<void> pumpUntilFound(
 }) async {
   for (int i = 0; i < maxTries; i++) {
     await tester.pump(step);
-    if (finder.evaluate().isNotEmpty) return;
+    if (finder.evaluate().any(_isInSettledRoute)) return;
+  }
+  final elapsedMs = maxTries * step.inMilliseconds;
+  throw Exception(
+    finder.evaluate().isEmpty
+        ? 'pumpUntilFound: widget not found after ${elapsedMs}ms'
+        : 'pumpUntilFound: widget found, but its route was not current and '
+              'settled after ${elapsedMs}ms',
+  );
+}
+
+/// Pumps [tester] in fixed [step] increments until [finder] matches exactly
+/// [count] widgets. Throws if the count is not reached within [maxTries] steps.
+///
+/// Use after a pop or a go() that replaces the route: the outgoing route stays
+/// onstage — still matched by finders — until its exit transition ends, so
+/// "gone" (count 0) or "back to one" only holds once the transition is over.
+/// [pumpUntilFound] cannot express that: after a pop, the revealed route is
+/// current and settled immediately, while the outgoing one is still visible.
+Future<void> pumpUntilCount(
+  WidgetTester tester,
+  Finder finder,
+  int count, {
+  Duration step = const Duration(milliseconds: 100),
+  int maxTries = 50,
+}) async {
+  for (int i = 0; i < maxTries; i++) {
+    await tester.pump(step);
+    if (finder.evaluate().length == count) return;
   }
   throw Exception(
-    'pumpUntilFound: widget not found after ${maxTries * step.inMilliseconds}ms',
+    'pumpUntilCount: expected $count, found ${finder.evaluate().length} '
+    'after ${maxTries * step.inMilliseconds}ms',
   );
 }
 

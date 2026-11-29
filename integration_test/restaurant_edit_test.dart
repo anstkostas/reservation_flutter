@@ -158,7 +158,9 @@ void main() {
       await pumpUntilFound(tester, find.text('Save changes'));
 
       await tester.tap(find.text('Save changes'));
-      await tester.pumpAndSettle();
+      // The listener pops right after showing the SnackBar — wait for it by
+      // count, not pumpAndSettle, which can return mid-pop in the live binding.
+      await pumpUntilCount(tester, find.byType(SnackBar), 1);
 
       // SnackBar from the BlocConsumer listener — restaurantEditSuccessSnackbar.
       // It survives the listener's Navigator.pop() because ScaffoldMessenger sits
@@ -329,10 +331,14 @@ void main() {
       appRouter.push('/owner/my-restaurant');
       await pumpUntilFound(tester, find.text('Save changes'));
       appRouter.push('/owner/my-restaurant');
-      await tester.pumpAndSettle();
+      // Waits for the second edit route to be current and fully in — until
+      // then the first one is still onstage and 'Cancel' matches twice.
+      await pumpUntilFound(tester, find.text('Save changes'));
 
       await tester.tap(find.text('Cancel'));
-      await tester.pumpAndSettle();
+      // Both edit screens are onstage until the popped one's exit transition
+      // ends, so wait for the count to drop back to one.
+      await pumpUntilCount(tester, find.text('Save changes'), 1);
 
       // Popped one level only: still on an edit screen, not the dashboard.
       // Asserted via the widget tree — currentConfiguration.uri is not
@@ -340,7 +346,7 @@ void main() {
       expect(find.text('Save changes'), findsOneWidget);
 
       await tester.tap(find.text('Cancel'));
-      await tester.pumpAndSettle();
+      await pumpUntilCount(tester, find.byType(FormBuilder), 0);
 
       expect(find.byType(FormBuilder), findsNothing);
       expect(
@@ -378,7 +384,8 @@ void main() {
         await pumpUntilFound(tester, find.text('Save changes'));
 
         await tester.tap(find.text('Cancel'));
-        await tester.pumpAndSettle();
+        // The replaced edit route stays onstage until its exit transition ends.
+        await pumpUntilCount(tester, find.byType(FormBuilder), 0);
 
         expect(find.byType(FormBuilder), findsNothing);
         expect(
