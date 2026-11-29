@@ -34,8 +34,10 @@ Response<dynamic> envelope(String path, Object? payload) => Response<dynamic>(
 );
 
 /// A DioException whose `.error` is [error] — mirrors what the interceptor produces.
-DioException dioError(String path, Object? error) =>
-    DioException(requestOptions: RequestOptions(path: path), error: error);
+DioException dioError(String path, Object? error) => DioException(
+  requestOptions: RequestOptions(path: path),
+  error: error,
+);
 
 /// Matches the service's generic fallback exception.
 final Matcher isUnexpectedError = isA<AppException>()
@@ -75,7 +77,10 @@ void main() {
 
   group('login', () {
     const path = ApiConstants.login;
-    const request = LoginRequest(email: 'nikos@example.com', password: 'secret123');
+    const request = LoginRequest(
+      email: 'nikos@example.com',
+      password: 'secret123',
+    );
 
     test('POSTs request.toMap() and returns the unwrapped user', () async {
       when(
@@ -98,13 +103,16 @@ void main() {
     });
 
     // regression-guard: not in spec
-    test('throws the generic fallback when the error is not an AppException', () {
-      when(
-        () => dio.post<dynamic>(path, data: any(named: 'data')),
-      ).thenThrow(dioError(path, socketError));
+    test(
+      'throws the generic fallback when the error is not an AppException',
+      () {
+        when(
+          () => dio.post<dynamic>(path, data: any(named: 'data')),
+        ).thenThrow(dioError(path, socketError));
 
-      expect(service.login(request), throwsA(isUnexpectedError));
-    });
+        expect(service.login(request), throwsA(isUnexpectedError));
+      },
+    );
   });
 
   group('signup', () {
@@ -138,13 +146,16 @@ void main() {
     });
 
     // regression-guard: not in spec
-    test('throws the generic fallback when the error is not an AppException', () {
-      when(
-        () => dio.post<dynamic>(path, data: any(named: 'data')),
-      ).thenThrow(dioError(path, socketError));
+    test(
+      'throws the generic fallback when the error is not an AppException',
+      () {
+        when(
+          () => dio.post<dynamic>(path, data: any(named: 'data')),
+        ).thenThrow(dioError(path, socketError));
 
-      expect(service.signup(request), throwsA(isUnexpectedError));
-    });
+        expect(service.signup(request), throwsA(isUnexpectedError));
+      },
+    );
   });
 
   // Per the logout dartdoc: cookie clearing runs in `finally`, so local auth
@@ -175,7 +186,9 @@ void main() {
 
     // regression-guard: not in spec (fallback shape); cookie clearing is in spec
     test('throws the generic fallback and still clears cookies', () async {
-      when(() => dio.post<dynamic>(path)).thenThrow(dioError(path, socketError));
+      when(
+        () => dio.post<dynamic>(path),
+      ).thenThrow(dioError(path, socketError));
 
       await expectLater(service.logout(), throwsA(isUnexpectedError));
       verify(() => client.clearCookies()).called(1);
@@ -212,10 +225,15 @@ void main() {
     });
 
     // regression-guard: not in spec
-    test('throws the generic fallback when the error is not an AppException', () {
-      when(() => dio.get<dynamic>(path)).thenThrow(dioError(path, socketError));
+    test(
+      'throws the generic fallback when the error is not an AppException',
+      () {
+        when(
+          () => dio.get<dynamic>(path),
+        ).thenThrow(dioError(path, socketError));
 
-      expect(service.getMe(), throwsA(isUnexpectedError));
-    });
+        expect(service.getMe(), throwsA(isUnexpectedError));
+      },
+    );
   });
 }

@@ -97,26 +97,29 @@ void main() {
   });
 
   group('signup', () {
-    test('customer: sends no restaurantId and maps the customer user', () async {
-      when(() => service.signup(any())).thenAnswer((_) async => customerJson);
+    test(
+      'customer: sends no restaurantId and maps the customer user',
+      () async {
+        when(() => service.signup(any())).thenAnswer((_) async => customerJson);
 
-      final result = await repo.signup(
-        firstname: 'Nikos',
-        lastname: 'Georgiou',
-        email: 'nikos@example.com',
-        password: 'secret123',
-      );
+        final result = await repo.signup(
+          firstname: 'Nikos',
+          lastname: 'Georgiou',
+          email: 'nikos@example.com',
+          password: 'secret123',
+        );
 
-      expect(result, customerModel);
-      final request =
-          verify(() => service.signup(captureAny())).captured.single
-              as SignupRequest;
-      expect(request.firstname, 'Nikos');
-      expect(request.lastname, 'Georgiou');
-      expect(request.email, 'nikos@example.com');
-      expect(request.password, 'secret123');
-      expect(request.restaurantId, isNull);
-    });
+        expect(result, customerModel);
+        final request =
+            verify(() => service.signup(captureAny())).captured.single
+                as SignupRequest;
+        expect(request.firstname, 'Nikos');
+        expect(request.lastname, 'Georgiou');
+        expect(request.email, 'nikos@example.com');
+        expect(request.password, 'secret123');
+        expect(request.restaurantId, isNull);
+      },
+    );
 
     test('owner: forwards restaurantId and maps the owner user', () async {
       when(() => service.signup(any())).thenAnswer((_) async => ownerJson);
