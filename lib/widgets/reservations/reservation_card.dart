@@ -29,61 +29,58 @@ class ReservationCard extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Left accent stripe — mirrors React's border-l-4 border-l-primary.
-            Container(width: 4, color: Theme.of(context).colorScheme.primary),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            reservation.restaurantName ??
-                                l10n.reservationCardRestaurantFallback,
-                            style: Theme.of(context).textTheme.titleMedium,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        ReservationStatusBadge(status: reservation.status),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        const Icon(Icons.calendar_today, size: 16),
-                        const SizedBox(width: 6),
-                        Text(
-                          date,
-                          style: Theme.of(context).textTheme.bodyMedium,
-                        ),
-                        const SizedBox(width: 16),
-                        const Icon(Icons.access_time, size: 16),
-                        const SizedBox(width: 6),
-                        Text(
-                          time,
-                          style: Theme.of(context).textTheme.bodyMedium,
-                        ),
-                        const SizedBox(width: 16),
-                        const Icon(Icons.person, size: 16),
-                        const SizedBox(width: 6),
-                        Text(
-                          '${reservation.people}',
-                          style: Theme.of(context).textTheme.bodyMedium,
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
+        // Left accent stripe — mirrors React's border-l-4 border-l-primary.
+        // Drawn as a border, not a stretched Row child: on phone widths the
+        // card sits in a ListView, where height is unbounded and
+        // CrossAxisAlignment.stretch throws "forces an infinite height".
+        child: Container(
+          decoration: BoxDecoration(
+            border: Border(
+              left: BorderSide(
+                width: 4,
+                color: Theme.of(context).colorScheme.primary,
               ),
             ),
-          ],
+          ),
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      reservation.restaurantName ??
+                          l10n.reservationCardRestaurantFallback,
+                      style: Theme.of(context).textTheme.titleMedium,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  ReservationStatusBadge(status: reservation.status),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  const Icon(Icons.calendar_today, size: 16),
+                  const SizedBox(width: 6),
+                  Text(date, style: Theme.of(context).textTheme.bodyMedium),
+                  const SizedBox(width: 16),
+                  const Icon(Icons.access_time, size: 16),
+                  const SizedBox(width: 6),
+                  Text(time, style: Theme.of(context).textTheme.bodyMedium),
+                  const SizedBox(width: 16),
+                  const Icon(Icons.person, size: 16),
+                  const SizedBox(width: 6),
+                  Text(
+                    '${reservation.people}',
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
