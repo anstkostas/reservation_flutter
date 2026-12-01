@@ -397,6 +397,11 @@ class AppLocalizationsEl extends AppLocalizations {
   String get validatorGuestsTooMany => 'Δεν μπορεί να υπερβαίνει τα 20 άτομα';
 
   @override
+  String validatorReservationTooSoon(int minutes) {
+    return 'Η κράτηση πρέπει να γίνει τουλάχιστον $minutes λεπτά από τώρα';
+  }
+
+  @override
   String get languageSelectorEnglish => 'Αγγλικά';
 
   @override

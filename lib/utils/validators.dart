@@ -17,6 +17,8 @@
 /// ```
 library;
 
+import 'package:antigravity_client/constants/reservation_rules.dart';
+
 /// Returns a validator for email fields using the provided error strings.
 String? Function(String?) emailValidator({
   required String requiredMessage,
@@ -60,5 +62,33 @@ String? Function(String?) personsValidator({
   if (parsed == null) return invalidNumberMessage;
   if (parsed < 1) return tooFewMessage;
   if (parsed > 20) return tooManyMessage;
+  return null;
+};
+
+/// Returns a validator for the reservation time picker.
+///
+/// The time picker only carries hour/minute, so [readDate] supplies the
+/// sibling date field's current value. Rejects a combined date + time less
+/// than [ReservationRules.minLeadMinutes] from now. When no date is picked
+/// yet the lead-time check is skipped — the date field shows its own error.
+String? Function(DateTime?) reservationTimeValidator({
+  required DateTime? Function() readDate,
+  required String requiredMessage,
+  required String tooSoonMessage,
+}) => (time) {
+  if (time == null) return requiredMessage;
+  final date = readDate();
+  if (date == null) return null;
+  final scheduledAt = DateTime(
+    date.year,
+    date.month,
+    date.day,
+    time.hour,
+    time.minute,
+  );
+  final earliest = DateTime.now().add(
+    const Duration(minutes: ReservationRules.minLeadMinutes),
+  );
+  if (scheduledAt.isBefore(earliest)) return tooSoonMessage;
   return null;
 };

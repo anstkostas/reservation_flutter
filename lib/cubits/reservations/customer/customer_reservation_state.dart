@@ -13,7 +13,8 @@ final class CustomerReservationInitial extends CustomerReservationState {
   List<Object?> get props => [];
 }
 
-/// A fetch or mutation is in-flight.
+/// The first pages are being fetched (mutations use
+/// [CustomerReservationActionInProgress] instead).
 final class CustomerReservationLoading extends CustomerReservationState {
   const CustomerReservationLoading();
 
@@ -68,6 +69,34 @@ final class CustomerReservationLoaded extends CustomerReservationState {
   List<Object?> get props => [upcoming, history];
 }
 
+/// A create, update, or cancel mutation is in flight.
+///
+/// Separate from [CustomerReservationLoading] so the reservations screen keeps
+/// its list while a sheet submits — only the sheets react to this state.
+final class CustomerReservationActionInProgress
+    extends CustomerReservationState {
+  const CustomerReservationActionInProgress();
+
+  @override
+  List<Object?> get props => [];
+}
+
+/// A create, update, or cancel mutation failed.
+///
+/// Separate from [CustomerReservationFailure] so the reservations screen never
+/// swaps its list for an error view because a sheet's action failed. The cubit
+/// emits the state from before the action right after this one.
+/// [message] / [code] follow the same contract as [CustomerReservationFailure].
+final class CustomerReservationActionFailure extends CustomerReservationState {
+  const CustomerReservationActionFailure(this.message, {this.code});
+
+  final String message;
+  final String? code;
+
+  @override
+  List<Object?> get props => [message, code];
+}
+
 /// A create, update, or cancel mutation completed successfully.
 ///
 /// Emitted immediately before the cubit re-fetches and emits
@@ -80,7 +109,8 @@ final class CustomerReservationActionSuccess extends CustomerReservationState {
   List<Object?> get props => [];
 }
 
-/// A fetch or mutation failed.
+/// Fetching the first pages failed (mutations use
+/// [CustomerReservationActionFailure] instead).
 ///
 /// [message] is from the backend error response and is safe to display to the user.
 /// [code] is the machine-readable error code — use it to look up a localized string.

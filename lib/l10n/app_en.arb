@@ -523,6 +523,16 @@
     "description": "Form validation error shown when the guest count exceeds 20"
   },
 
+  "validatorReservationTooSoon": "Reservation must be at least {minutes} minutes from now",
+  "@validatorReservationTooSoon": {
+    "description": "Form validation error shown on the time field when the chosen date and time is less than the minimum lead time from now",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+
   "languageSelectorEnglish": "English",
   "@languageSelectorEnglish": {
     "description": "Language option label for English in the language selector"

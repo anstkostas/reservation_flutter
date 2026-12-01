@@ -812,6 +812,12 @@ abstract class AppLocalizations {
   /// **'Cannot exceed 20 guests'**
   String get validatorGuestsTooMany;
 
+  /// Form validation error shown on the time field when the chosen date and time is less than the minimum lead time from now
+  ///
+  /// In en, this message translates to:
+  /// **'Reservation must be at least {minutes} minutes from now'**
+  String validatorReservationTooSoon(int minutes);
+
   /// Language option label for English in the language selector
   ///
   /// In en, this message translates to:

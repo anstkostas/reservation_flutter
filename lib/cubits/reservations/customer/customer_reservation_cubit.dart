@@ -13,13 +13,17 @@ part 'customer_reservation_state.dart';
 ///
 /// ## Mutation flow
 ///
-/// After every successful mutation (create, update, cancel), the cubit:
-/// 1. Emits [CustomerReservationActionSuccess] — signals widgets to show feedback
-/// 2. Immediately re-fetches the first page of both tabs and emits
-///    [CustomerReservationLoaded] with fresh data
+/// Every mutation (create, update, cancel) emits
+/// [CustomerReservationActionInProgress], then:
+/// - **success** → [CustomerReservationActionSuccess] (signals widgets to show
+///   feedback), then re-fetches the first page of both tabs and emits
+///   [CustomerReservationLoaded] with fresh data;
+/// - **failure** → [CustomerReservationActionFailure], then the state from
+///   before the action.
 ///
-/// This keeps the list in sync without requiring the screen to trigger a
-/// separate fetch after a mutation.
+/// The `Action*` states are for the sheets only. This cubit is app-level, so
+/// the reservations screen behind a sheet reads the same stream — it skips
+/// `Action*` states, and a failed action never replaces its list.
 ///
 /// ## When this pattern applies
 ///
@@ -89,69 +93,63 @@ class CustomerReservationCubit extends Cubit<CustomerReservationState> {
 
   /// Creates a reservation and re-fetches both tabs on success.
   ///
-  /// Emits [CustomerReservationActionSuccess] followed by
-  /// [CustomerReservationLoaded], or [CustomerReservationFailure] on error.
+  /// See "Mutation flow" in the class docs for the emitted states.
   Future<void> create({
     required String restaurantId,
     required DateTime scheduledAt,
     required int people,
-  }) async {
-    emit(const CustomerReservationLoading());
-    try {
-      await _repository.create(
+  }) {
+    return _runAction(
+      () => _repository.create(
         restaurantId: restaurantId,
         scheduledAt: scheduledAt,
         people: people,
-      );
-      if (isClosed) return;
-      emit(const CustomerReservationActionSuccess());
-      final loaded = await _fetchFirstPages();
-      if (isClosed) return;
-      emit(loaded);
-    } on AppException catch (e) {
-      if (isClosed) return;
-      emit(CustomerReservationFailure(e.message, code: e.code));
-    }
+      ),
+    );
   }
 
   /// Updates the reservation with [id] and re-fetches both tabs on success.
   ///
   /// At least one of [scheduledAt] or [people] must be non-null.
-  /// Emits [CustomerReservationActionSuccess] followed by
-  /// [CustomerReservationLoaded], or [CustomerReservationFailure] on error.
+  /// See "Mutation flow" in the class docs for the emitted states.
   Future<void> update({
     required String id,
     DateTime? scheduledAt,
     int? people,
-  }) async {
-    emit(const CustomerReservationLoading());
-    try {
-      await _repository.update(
-        id: id,
-        scheduledAt: scheduledAt,
-        people: people,
-      );
-      if (isClosed) return;
-      emit(const CustomerReservationActionSuccess());
-      final loaded = await _fetchFirstPages();
-      if (isClosed) return;
-      emit(loaded);
-    } on AppException catch (e) {
-      if (isClosed) return;
-      emit(CustomerReservationFailure(e.message, code: e.code));
-    }
+  }) {
+    return _runAction(
+      () =>
+          _repository.update(id: id, scheduledAt: scheduledAt, people: people),
+    );
   }
 
   /// Soft-cancels the reservation with [id] and re-fetches both tabs on success.
   ///
-  /// Emits [CustomerReservationActionSuccess] followed by
-  /// [CustomerReservationLoaded], or [CustomerReservationFailure] on error.
-  Future<void> cancel(String id) async {
-    emit(const CustomerReservationLoading());
+  /// See "Mutation flow" in the class docs for the emitted states.
+  Future<void> cancel(String id) {
+    return _runAction(() => _repository.cancel(id));
+  }
+
+  /// Runs one mutation [action] following the "Mutation flow" in the class docs.
+  ///
+  /// On failure the state from before the action is re-emitted unchanged — the
+  /// action never touched the list, so there is nothing to re-fetch. A failed
+  /// re-fetch *after* a successful action emits [CustomerReservationFailure]:
+  /// the list on screen is stale at that point, so the screen should say so.
+  Future<void> _runAction(Future<void> Function() action) async {
+    final previous = state;
+    emit(const CustomerReservationActionInProgress());
     try {
-      await _repository.cancel(id);
+      await action();
+    } on AppException catch (e) {
       if (isClosed) return;
-      emit(const CustomerReservationActionSuccess());
+      emit(CustomerReservationActionFailure(e.message, code: e.code));
+      emit(previous);
+      return;
+    }
+    if (isClosed) return;
+    emit(const CustomerReservationActionSuccess());
+    try {
       final loaded = await _fetchFirstPages();
       if (isClosed) return;
       emit(loaded);

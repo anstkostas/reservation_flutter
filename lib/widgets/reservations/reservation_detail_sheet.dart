@@ -4,6 +4,7 @@ import 'package:flutter_form_builder/flutter_form_builder.dart';
 import 'package:intl/intl.dart';
 
 import 'package:antigravity_client/constants/breakpoints.dart';
+import 'package:antigravity_client/constants/reservation_rules.dart';
 import 'package:antigravity_client/constants/reservation_status.dart';
 import 'package:antigravity_client/cubits/reservations/customer/customer_reservation_cubit.dart';
 import 'package:antigravity_client/l10n/app_localizations.dart';
@@ -20,6 +21,9 @@ import 'reservation_status_badge.dart';
 /// [CustomerReservationCubit.update]. Cancel requires confirmation.
 ///
 /// Closes automatically on [CustomerReservationActionSuccess].
+///
+/// Failures are shown inline above the action buttons, not in a SnackBar —
+/// a SnackBar renders on the page Scaffold beneath this modal and is hidden.
 class ReservationDetailSheet extends StatefulWidget {
   const ReservationDetailSheet({super.key, required this.reservation});
 
@@ -55,7 +59,19 @@ class _ReservationDetailSheetState extends State<ReservationDetailSheet> {
   final _formKey = GlobalKey<FormBuilderState>();
   bool _isEditing = false;
 
+  // Local, not read from the cubit state: the cubit is app-level, so a
+  // failure from an earlier action would otherwise show when the sheet reopens.
+  String? _submitError;
+
+  void _setEditing(bool isEditing) {
+    setState(() {
+      _isEditing = isEditing;
+      _submitError = null;
+    });
+  }
+
   void _onSave() {
+    setState(() => _submitError = null);
     if (!(_formKey.currentState?.saveAndValidate() ?? false)) return;
     final values = _formKey.currentState!.value;
 
@@ -95,6 +111,7 @@ class _ReservationDetailSheetState extends State<ReservationDetailSheet> {
           TextButton(
             onPressed: () {
               Navigator.pop(dialogContext);
+              setState(() => _submitError = null);
               cubit.cancel(widget.reservation.id);
             },
             child: Text(
@@ -114,22 +131,18 @@ class _ReservationDetailSheetState extends State<ReservationDetailSheet> {
         if (state is CustomerReservationActionSuccess) {
           Navigator.of(context).pop();
         }
-        if (state is CustomerReservationFailure) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                resolveErrorMessage(
-                  context,
-                  message: state.message,
-                  code: state.code,
-                ),
-              ),
+        if (state is CustomerReservationActionFailure) {
+          setState(
+            () => _submitError = resolveErrorMessage(
+              context,
+              message: state.message,
+              code: state.code,
             ),
           );
         }
       },
       builder: (context, state) {
-        final isLoading = state is CustomerReservationLoading;
+        final isLoading = state is CustomerReservationActionInProgress;
         return Padding(
           padding: EdgeInsets.only(
             left: 24,
@@ -142,13 +155,15 @@ class _ReservationDetailSheetState extends State<ReservationDetailSheet> {
                   formKey: _formKey,
                   reservation: widget.reservation,
                   isLoading: isLoading,
+                  errorText: _submitError,
                   onSave: _onSave,
-                  onDiscard: () => setState(() => _isEditing = false),
+                  onDiscard: () => _setEditing(false),
                 )
               : _ViewMode(
                   reservation: widget.reservation,
                   isLoading: isLoading,
-                  onEdit: () => setState(() => _isEditing = true),
+                  errorText: _submitError,
+                  onEdit: () => _setEditing(true),
                   onCancel: () => _onCancelConfirmation(context),
                 ),
         );
@@ -162,12 +177,14 @@ class _ViewMode extends StatelessWidget {
   const _ViewMode({
     required this.reservation,
     required this.isLoading,
+    required this.errorText,
     required this.onEdit,
     required this.onCancel,
   });
 
   final ReservationModel reservation;
   final bool isLoading;
+  final String? errorText;
   final VoidCallback onEdit;
   final VoidCallback onCancel;
 
@@ -209,6 +226,10 @@ class _ViewMode extends StatelessWidget {
         _DetailRow(icon: Icons.person, label: guestLabel),
         if (isActive) ...[
           const SizedBox(height: 24),
+          if (errorText case final error?) ...[
+            _SheetErrorText(error),
+            const SizedBox(height: 12),
+          ],
           Row(
             children: [
               if (!isPast) ...[
@@ -244,6 +265,7 @@ class _EditForm extends StatelessWidget {
     required this.formKey,
     required this.reservation,
     required this.isLoading,
+    required this.errorText,
     required this.onSave,
     required this.onDiscard,
   });
@@ -251,6 +273,7 @@ class _EditForm extends StatelessWidget {
   final GlobalKey<FormBuilderState> formKey;
   final ReservationModel reservation;
   final bool isLoading;
+  final String? errorText;
   final VoidCallback onSave;
   final VoidCallback onDiscard;
 
@@ -294,8 +317,14 @@ class _EditForm extends StatelessWidget {
               border: const OutlineInputBorder(),
               prefixIcon: const Icon(Icons.access_time),
             ),
-            validator: (value) =>
-                value == null ? l10n.reservationEditSelectTime : null,
+            validator: reservationTimeValidator(
+              readDate: () =>
+                  formKey.currentState?.fields['date']?.value as DateTime?,
+              requiredMessage: l10n.reservationEditSelectTime,
+              tooSoonMessage: l10n.validatorReservationTooSoon(
+                ReservationRules.minLeadMinutes,
+              ),
+            ),
           ),
           const SizedBox(height: 16),
           AppTextField(
@@ -312,6 +341,10 @@ class _EditForm extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 24),
+          if (errorText case final error?) ...[
+            _SheetErrorText(error),
+            const SizedBox(height: 12),
+          ],
           Row(
             children: [
               Expanded(
@@ -337,6 +370,21 @@ class _EditForm extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Error-coloured message shown above the sheet's action buttons.
+class _SheetErrorText extends StatelessWidget {
+  const _SheetErrorText(this.message);
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      message,
+      style: TextStyle(color: Theme.of(context).colorScheme.error),
     );
   }
 }

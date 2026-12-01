@@ -2,13 +2,18 @@
 /// Type: unit (repository mocked with mocktail).
 /// Oracle: cursor-pagination plan §Phase 3 (3.3 cubit rules, 3.6 cases) —
 ///   page size 50; first pages of both views via one Loaded(upcoming, history);
-///   actions keep Loading → ActionSuccess → Loaded and reload both first pages
-///   (BRAIN_INDEX dual-emit gotcha); loadMore guards, synchronous isLoadingMore
-///   emit, failure keeps items + sets loadMoreFailed (never Failure). Other-tab
-///   preservation and the stale-page drop come from the loadMore dartdoc.
+///   actions emit ActionInProgress → ActionSuccess → Loaded and reload both
+///   first pages (BRAIN_INDEX dual-emit gotcha); a failed action emits
+///   ActionInProgress → ActionFailure → the state from before the action, so
+///   the list behind the sheet is never replaced (developer requirement,
+///   2026-12-01; cubit "Mutation flow" docs); loadMore guards, synchronous
+///   isLoadingMore emit, failure keeps items + sets loadMoreFailed (never
+///   Failure). Other-tab preservation and the stale-page drop come from the
+///   loadMore dartdoc.
 /// Covers: fetchMine success / failure (with + null code); create, update,
 ///   cancel success (dual-emit, both first pages re-fetched) + failure
-///   (re-fetch skipped); loadMore append per view, guards (loading, no more,
+///   (previous Loaded restored, re-fetch skipped); re-fetch failure after a
+///   successful create; loadMore append per view, guards (loading, no more,
 ///   not Loaded), failure flag, concurrent loadMore on both tabs, page dropped
 ///   when a cancel reloaded the tabs meanwhile; isClosed-guard: fetchMine
 ///   pre-Loaded, create pre-ActionSuccess, create pre-Loaded.
@@ -151,7 +156,7 @@ void main() {
     final scheduledAt = DateTime(2026, 8, 15, 19, 30);
 
     blocTest<CustomerReservationCubit, CustomerReservationState>(
-      'emits [Loading, ActionSuccess, Loaded] with fresh first pages when create succeeds',
+      'emits [ActionInProgress, ActionSuccess, Loaded] with fresh first pages when create succeeds',
       setUp: () {
         when(
           () => repo.create(
@@ -169,7 +174,7 @@ void main() {
         people: 2,
       ),
       expect: () => [
-        const CustomerReservationLoading(),
+        const CustomerReservationActionInProgress(),
         const CustomerReservationActionSuccess(),
         loaded,
       ],
@@ -186,7 +191,7 @@ void main() {
     );
 
     blocTest<CustomerReservationCubit, CustomerReservationState>(
-      'emits [Loading, Failure] and skips the re-fetch when create throws',
+      'emits [ActionInProgress, ActionFailure, previous Loaded] and skips the re-fetch when create throws',
       setUp: () =>
           when(
             () => repo.create(
@@ -202,16 +207,55 @@ void main() {
             ),
           ),
       build: () => CustomerReservationCubit(repo),
+      seed: () => loaded,
+      act: (cubit) => cubit.create(
+        restaurantId: 'rest1',
+        scheduledAt: scheduledAt,
+        people: 2,
+      ),
+      expect: () => [
+        const CustomerReservationActionInProgress(),
+        const CustomerReservationActionFailure('Conflict', code: 'CONFLICT'),
+        loaded,
+      ],
+      verify: (_) => verifyNoPageFetched(),
+    );
+
+    blocTest<CustomerReservationCubit, CustomerReservationState>(
+      'emits [ActionInProgress, ActionSuccess, Failure] when create succeeds but the re-fetch throws',
+      setUp: () {
+        when(
+          () => repo.create(
+            restaurantId: 'rest1',
+            scheduledAt: scheduledAt,
+            people: 2,
+          ),
+        ).thenAnswer((_) async => up1);
+        when(
+          () => repo.getMyReservationsPage(
+            view: any(named: 'view'),
+            limit: _pageSize,
+          ),
+        ).thenThrow(
+          const AppException(
+            message: 'Server error',
+            statusCode: 500,
+            code: 'INTERNAL',
+          ),
+        );
+      },
+      build: () => CustomerReservationCubit(repo),
+      seed: () => loaded,
       act: (cubit) => cubit.create(
         restaurantId: 'rest1',
         scheduledAt: scheduledAt,
         people: 2,
       ),
       expect: () => const [
-        CustomerReservationLoading(),
-        CustomerReservationFailure('Conflict', code: 'CONFLICT'),
+        CustomerReservationActionInProgress(),
+        CustomerReservationActionSuccess(),
+        CustomerReservationFailure('Server error', code: 'INTERNAL'),
       ],
-      verify: (_) => verifyNoPageFetched(),
     );
   });
 
@@ -219,7 +263,7 @@ void main() {
     final scheduledAt = DateTime(2026, 8, 20, 20);
 
     blocTest<CustomerReservationCubit, CustomerReservationState>(
-      'emits [Loading, ActionSuccess, Loaded] with fresh first pages when update succeeds',
+      'emits [ActionInProgress, ActionSuccess, Loaded] with fresh first pages when update succeeds',
       setUp: () {
         when(
           () => repo.update(id: 'up1', scheduledAt: scheduledAt, people: 3),
@@ -230,7 +274,7 @@ void main() {
       act: (cubit) =>
           cubit.update(id: 'up1', scheduledAt: scheduledAt, people: 3),
       expect: () => [
-        const CustomerReservationLoading(),
+        const CustomerReservationActionInProgress(),
         const CustomerReservationActionSuccess(),
         loaded,
       ],
@@ -243,7 +287,7 @@ void main() {
     );
 
     blocTest<CustomerReservationCubit, CustomerReservationState>(
-      'emits [Loading, Failure] and skips the re-fetch when update throws',
+      'emits [ActionInProgress, ActionFailure, previous Loaded] and skips the re-fetch when update throws',
       setUp: () =>
           when(
             () => repo.update(id: 'up1', scheduledAt: scheduledAt, people: 3),
@@ -255,11 +299,13 @@ void main() {
             ),
           ),
       build: () => CustomerReservationCubit(repo),
+      seed: () => loaded,
       act: (cubit) =>
           cubit.update(id: 'up1', scheduledAt: scheduledAt, people: 3),
-      expect: () => const [
-        CustomerReservationLoading(),
-        CustomerReservationFailure('Not found', code: 'NOT_FOUND'),
+      expect: () => [
+        const CustomerReservationActionInProgress(),
+        const CustomerReservationActionFailure('Not found', code: 'NOT_FOUND'),
+        loaded,
       ],
       verify: (_) => verifyNoPageFetched(),
     );
@@ -267,7 +313,7 @@ void main() {
 
   group('cancel', () {
     blocTest<CustomerReservationCubit, CustomerReservationState>(
-      'emits [Loading, ActionSuccess, Loaded] with fresh first pages when cancel succeeds',
+      'emits [ActionInProgress, ActionSuccess, Loaded] with fresh first pages when cancel succeeds',
       setUp: () {
         when(() => repo.cancel('up1')).thenAnswer((_) async {});
         stubFirstPages();
@@ -275,7 +321,7 @@ void main() {
       build: () => CustomerReservationCubit(repo),
       act: (cubit) => cubit.cancel('up1'),
       expect: () => [
-        const CustomerReservationLoading(),
+        const CustomerReservationActionInProgress(),
         const CustomerReservationActionSuccess(),
         loaded,
       ],
@@ -286,7 +332,7 @@ void main() {
     );
 
     blocTest<CustomerReservationCubit, CustomerReservationState>(
-      'emits [Loading, Failure] and skips the re-fetch when cancel throws',
+      'emits [ActionInProgress, ActionFailure, previous Loaded] and skips the re-fetch when cancel throws',
       setUp: () => when(() => repo.cancel('up1')).thenThrow(
         const AppException(
           message: 'Not found',
@@ -295,10 +341,12 @@ void main() {
         ),
       ),
       build: () => CustomerReservationCubit(repo),
+      seed: () => loaded,
       act: (cubit) => cubit.cancel('up1'),
-      expect: () => const [
-        CustomerReservationLoading(),
-        CustomerReservationFailure('Not found', code: 'NOT_FOUND'),
+      expect: () => [
+        const CustomerReservationActionInProgress(),
+        const CustomerReservationActionFailure('Not found', code: 'NOT_FOUND'),
+        loaded,
       ],
       verify: (_) => verifyNoPageFetched(),
     );
@@ -499,7 +547,7 @@ void main() {
           upcoming: upcomingLoaded.copyWith(isLoadingMore: true),
           history: historyLoaded,
         ),
-        const CustomerReservationLoading(),
+        const CustomerReservationActionInProgress(),
         const CustomerReservationActionSuccess(),
         loaded,
       ],
@@ -532,7 +580,7 @@ void main() {
     );
 
     blocTest<CustomerReservationCubit, CustomerReservationState>(
-      'create: emits only [Loading] when closed while the mutation is in flight',
+      'create: emits only [ActionInProgress] when closed while the mutation is in flight',
       setUp: () {
         createCompleter = Completer();
         when(
@@ -555,11 +603,11 @@ void main() {
         await cubit.close();
         createCompleter.complete(up1);
       },
-      expect: () => const [CustomerReservationLoading()],
+      expect: () => const [CustomerReservationActionInProgress()],
     );
 
     blocTest<CustomerReservationCubit, CustomerReservationState>(
-      'create: emits [Loading, ActionSuccess] when closed after create succeeds '
+      'create: emits [ActionInProgress, ActionSuccess] when closed after create succeeds '
       'but before re-fetch result arrives',
       setUp: () {
         when(
@@ -594,7 +642,7 @@ void main() {
         fetchCompleter.complete(upcomingFirstPage);
       },
       expect: () => const [
-        CustomerReservationLoading(),
+        CustomerReservationActionInProgress(),
         CustomerReservationActionSuccess(),
       ],
     );
@@ -621,7 +669,7 @@ void main() {
     );
 
     blocTest<CustomerReservationCubit, CustomerReservationState>(
-      'create: emits [Loading, Failure] carrying null code when AppException omits code',
+      'create: emits [ActionInProgress, ActionFailure, Initial] carrying null code when AppException omits code',
       setUp: () =>
           when(
             () => repo.create(
@@ -638,9 +686,11 @@ void main() {
         scheduledAt: DateTime(2026, 8, 15, 19, 30),
         people: 2,
       ),
+      // No seed — the state before the action is Initial, and it is restored.
       expect: () => const [
-        CustomerReservationLoading(),
-        CustomerReservationFailure('Service unavailable'),
+        CustomerReservationActionInProgress(),
+        CustomerReservationActionFailure('Service unavailable'),
+        CustomerReservationInitial(),
       ],
     );
   });

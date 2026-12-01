@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_form_builder/flutter_form_builder.dart';
 
 import 'package:antigravity_client/constants/breakpoints.dart';
+import 'package:antigravity_client/constants/reservation_rules.dart';
 import 'package:antigravity_client/cubits/reservations/customer/customer_reservation_cubit.dart';
 import 'package:antigravity_client/l10n/app_localizations.dart';
 import 'package:antigravity_client/utils/error_resolver.dart';
@@ -17,6 +18,9 @@ import 'package:antigravity_client/widgets/app_text_field.dart';
 /// On success the sheet closes automatically — [CustomerReservationActionSuccess]
 /// triggers [Navigator.pop] in the listener, and the cubit immediately
 /// re-fetches so [ReservationHistoryScreen] refreshes.
+///
+/// Failures are shown inline above the confirm button, not in a SnackBar —
+/// a SnackBar renders on the page Scaffold beneath this modal and is hidden.
 class ReservationCreateSheet extends StatefulWidget {
   const ReservationCreateSheet({super.key, required this.restaurantId});
 
@@ -54,7 +58,12 @@ class ReservationCreateSheet extends StatefulWidget {
 class _ReservationCreateSheetState extends State<ReservationCreateSheet> {
   final _formKey = GlobalKey<FormBuilderState>();
 
+  // Local, not read from the cubit state: the cubit is app-level, so a
+  // failure from an earlier attempt would otherwise show when the sheet reopens.
+  String? _submitError;
+
   void _onSubmit() {
+    setState(() => _submitError = null);
     if (!(_formKey.currentState?.saveAndValidate() ?? false)) return;
     final values = _formKey.currentState!.value;
 
@@ -91,23 +100,19 @@ class _ReservationCreateSheetState extends State<ReservationCreateSheet> {
           );
           Navigator.of(context).pop();
         }
-        if (state is CustomerReservationFailure) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                resolveErrorMessage(
-                  context,
-                  message: state.message,
-                  code: state.code,
-                ),
-              ),
+        if (state is CustomerReservationActionFailure) {
+          setState(
+            () => _submitError = resolveErrorMessage(
+              context,
+              message: state.message,
+              code: state.code,
             ),
           );
         }
       },
       builder: (context, state) {
         final l10n = AppLocalizations.of(context)!;
-        final isLoading = state is CustomerReservationLoading;
+        final isLoading = state is CustomerReservationActionInProgress;
         return Padding(
           // Push content above the keyboard on mobile.
           padding: EdgeInsets.only(
@@ -149,8 +154,15 @@ class _ReservationCreateSheetState extends State<ReservationCreateSheet> {
                     border: const OutlineInputBorder(),
                     prefixIcon: const Icon(Icons.access_time),
                   ),
-                  validator: (value) =>
-                      value == null ? l10n.reservationCreateSelectTime : null,
+                  validator: reservationTimeValidator(
+                    readDate: () =>
+                        _formKey.currentState?.fields['date']?.value
+                            as DateTime?,
+                    requiredMessage: l10n.reservationCreateSelectTime,
+                    tooSoonMessage: l10n.validatorReservationTooSoon(
+                      ReservationRules.minLeadMinutes,
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 16),
                 AppTextField(
@@ -166,6 +178,15 @@ class _ReservationCreateSheetState extends State<ReservationCreateSheet> {
                   ),
                 ),
                 const SizedBox(height: 24),
+                if (_submitError case final error?) ...[
+                  Text(
+                    error,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 FilledButton(
                   onPressed: isLoading ? null : _onSubmit,
                   child: isLoading

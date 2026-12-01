@@ -527,6 +527,16 @@
     "description": "Form validation error shown when the guest count exceeds 20"
   },
 
+  "validatorReservationTooSoon": "Η κράτηση πρέπει να γίνει τουλάχιστον {minutes} λεπτά από τώρα",
+  "@validatorReservationTooSoon": {
+    "description": "Form validation error shown on the time field when the chosen date and time is less than the minimum lead time from now",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+
   "languageSelectorEnglish": "Αγγλικά",
   "@languageSelectorEnglish": {
     "description": "Language option label for English in the language selector"

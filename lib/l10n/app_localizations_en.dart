@@ -391,6 +391,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get validatorGuestsTooMany => 'Cannot exceed 20 guests';
 
   @override
+  String validatorReservationTooSoon(int minutes) {
+    return 'Reservation must be at least $minutes minutes from now';
+  }
+
+  @override
   String get languageSelectorEnglish => 'English';
 
   @override

@@ -31,6 +31,19 @@ class ReservationHistoryScreen extends StatefulWidget {
       _ReservationHistoryScreenState();
 }
 
+/// `buildWhen` for the list and tab counts: skips the `Action*` states.
+///
+/// The cubit is app-level, so a sheet's create / update / cancel goes through
+/// the same stream. Those states only drive the sheets — the list behind them
+/// must not change while an action runs or after it fails.
+bool _rebuildsList(
+  CustomerReservationState previous,
+  CustomerReservationState current,
+) =>
+    current is! CustomerReservationActionInProgress &&
+    current is! CustomerReservationActionSuccess &&
+    current is! CustomerReservationActionFailure;
+
 class _ReservationHistoryScreenState extends State<ReservationHistoryScreen> {
   @override
   void initState() {
@@ -49,8 +62,7 @@ class _ReservationHistoryScreenState extends State<ReservationHistoryScreen> {
             preferredSize: const Size.fromHeight(48),
             child:
                 BlocBuilder<CustomerReservationCubit, CustomerReservationState>(
-                  buildWhen: (_, current) =>
-                      current is! CustomerReservationActionSuccess,
+                  buildWhen: _rebuildsList,
                   builder: (context, state) {
                     // Server totals — not the number of items loaded so far.
                     final active = state is CustomerReservationLoaded
@@ -107,8 +119,7 @@ class _ReservationHistoryScreenState extends State<ReservationHistoryScreen> {
               ),
             );
           },
-          buildWhen: (_, current) =>
-              current is! CustomerReservationActionSuccess,
+          buildWhen: _rebuildsList,
           builder: (context, state) {
             return switch (state) {
               CustomerReservationInitial() ||
@@ -125,7 +136,7 @@ class _ReservationHistoryScreenState extends State<ReservationHistoryScreen> {
                 ),
               CustomerReservationLoaded(:final upcoming, :final history) =>
                 _buildContent(upcoming: upcoming, history: history),
-              // CustomerReservationActionSuccess filtered by buildWhen — never reached.
+              // Action* states are filtered by buildWhen — never reached.
               _ => const SizedBox.shrink(),
             };
           },
