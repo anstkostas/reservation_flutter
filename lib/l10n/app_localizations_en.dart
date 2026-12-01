@@ -471,6 +471,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Please choose a valid time within the booking window.';
 
   @override
+  String get errorReservationTimeConflict =>
+      'You already have a reservation within 4 hours of this time. Please choose another time.';
+
+  @override
   String get errorReservationOwnerNoRestaurant =>
       'Your account has no restaurant assigned.';
 

@@ -37,6 +37,7 @@ String resolveErrorMessage(
     ErrorCodes.reservationSlotFull => l10n.errorReservationSlotFull,
     ErrorCodes.reservationNotActive => l10n.errorReservationNotActive,
     ErrorCodes.reservationTimeInvalid => l10n.errorReservationTimeInvalid,
+    ErrorCodes.reservationTimeConflict => l10n.errorReservationTimeConflict,
     ErrorCodes.reservationOwnerNoRestaurant =>
       l10n.errorReservationOwnerNoRestaurant,
     ErrorCodes.restaurantNotFound => l10n.errorRestaurantNotFound,

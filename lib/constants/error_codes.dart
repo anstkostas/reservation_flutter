@@ -27,6 +27,7 @@ abstract final class ErrorCodes {
   static const String reservationSlotFull = 'RESERVATION_SLOT_FULL';
   static const String reservationNotActive = 'RESERVATION_NOT_ACTIVE';
   static const String reservationTimeInvalid = 'RESERVATION_TIME_INVALID';
+  static const String reservationTimeConflict = 'RESERVATION_TIME_CONFLICT';
   static const String reservationOwnerNoRestaurant =
       'RESERVATION_OWNER_NO_RESTAURANT';
 

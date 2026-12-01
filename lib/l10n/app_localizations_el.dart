@@ -480,6 +480,10 @@ class AppLocalizationsEl extends AppLocalizations {
       'Παρακαλώ επιλέξτε έγκυρη ώρα εντός του παραθύρου κρατήσεων.';
 
   @override
+  String get errorReservationTimeConflict =>
+      'Έχετε ήδη κράτηση εντός 4 ωρών από αυτή την ώρα. Παρακαλώ επιλέξτε άλλη ώρα.';
+
+  @override
   String get errorReservationOwnerNoRestaurant =>
       'Ο λογαριασμός σας δεν έχει ανατεθεί εστιατόριο.';
 

@@ -938,11 +938,17 @@ abstract class AppLocalizations {
   /// **'Only active reservations can be modified or canceled.'**
   String get errorReservationNotActive;
 
-  /// Error shown when the requested reservation time violates the booking window or buffer rules
+  /// Error shown when the requested reservation time is under the 30-minute lead time or outside the 2-month booking window
   ///
   /// In en, this message translates to:
   /// **'Please choose a valid time within the booking window.'**
   String get errorReservationTimeInvalid;
+
+  /// Error shown when the customer already has an active reservation within 4 hours of the requested time (any restaurant)
+  ///
+  /// In en, this message translates to:
+  /// **'You already have a reservation within 4 hours of this time. Please choose another time.'**
+  String get errorReservationTimeConflict;
 
   /// Error shown when an owner with no restaurant tries to view reservations
   ///

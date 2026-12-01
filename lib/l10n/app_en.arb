@@ -616,7 +616,12 @@
   },
   "errorReservationTimeInvalid": "Please choose a valid time within the booking window.",
   "@errorReservationTimeInvalid": {
-    "description": "Error shown when the requested reservation time violates the booking window or buffer rules"
+    "description": "Error shown when the requested reservation time is under the 30-minute lead time or outside the 2-month booking window"
+  },
+
+  "errorReservationTimeConflict": "You already have a reservation within 4 hours of this time. Please choose another time.",
+  "@errorReservationTimeConflict": {
+    "description": "Error shown when the customer already has an active reservation within 4 hours of the requested time (any restaurant)"
   },
   "errorReservationOwnerNoRestaurant": "Your account has no restaurant assigned.",
   "@errorReservationOwnerNoRestaurant": {

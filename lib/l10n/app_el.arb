@@ -620,7 +620,12 @@
   },
   "errorReservationTimeInvalid": "Παρακαλώ επιλέξτε έγκυρη ώρα εντός του παραθύρου κρατήσεων.",
   "@errorReservationTimeInvalid": {
-    "description": "Error shown when the requested reservation time violates the booking window or buffer rules"
+    "description": "Error shown when the requested reservation time is under the 30-minute lead time or outside the 2-month booking window"
+  },
+
+  "errorReservationTimeConflict": "Έχετε ήδη κράτηση εντός 4 ωρών από αυτή την ώρα. Παρακαλώ επιλέξτε άλλη ώρα.",
+  "@errorReservationTimeConflict": {
+    "description": "Error shown when the customer already has an active reservation within 4 hours of the requested time (any restaurant)"
   },
   "errorReservationOwnerNoRestaurant": "Ο λογαριασμός σας δεν έχει ανατεθεί εστιατόριο.",
   "@errorReservationOwnerNoRestaurant": {
