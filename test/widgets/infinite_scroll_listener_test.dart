@@ -1,9 +1,11 @@
-/// Widget tests for [InfiniteScrollListener].
+/// Widget tests for [InfiniteScrollListener] and [LoadMoreFooter].
 ///
 /// Oracle: cursor-pagination plan §Phase 3 (3.4 + 3.6) — load more when the
 /// scrollable is within 300 px of its end; a first page that doesn't fill the
 /// viewport must trigger after layout (no user scroll); `enabled: false` never
 /// triggers. The nested-scrollable case comes from the widget's dartdoc.
+/// [LoadMoreFooter]: its dartdoc (spinner while loading, message + retry on
+/// failure, empty otherwise); strings from the English ARB.
 ///
 /// Default test surface is 800×600, so a 600 px tall list viewport.
 library;
@@ -11,6 +13,8 @@ library;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:antigravity_client/l10n/app_localizations.dart';
+import 'package:antigravity_client/models/models.dart';
 import 'package:antigravity_client/widgets/infinite_scroll_listener.dart';
 
 const double _itemHeight = 50;
@@ -144,5 +148,70 @@ void main() {
     await tester.pump();
 
     expect(loadMoreCalls, 0);
+  });
+
+  group('LoadMoreFooter', () {
+    // Expected strings come from the ARB (the oracle), not from the widget.
+    final l10n = lookupAppLocalizations(const Locale('en'));
+
+    PagedList<Object?> listWith({
+      bool isLoadingMore = false,
+      bool loadMoreFailed = false,
+    }) => PagedList<Object?>(
+      items: const [],
+      nextCursor: 'cursor-2',
+      hasMore: true,
+      total: 40,
+      isLoadingMore: isLoadingMore,
+      loadMoreFailed: loadMoreFailed,
+    );
+
+    Widget footerHarness(PagedList<Object?> list, VoidCallback onRetry) {
+      return MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('en'),
+        home: Scaffold(
+          body: LoadMoreFooter(list: list, onRetry: onRetry),
+        ),
+      );
+    }
+
+    testWidgets('shows a labelled spinner while the next page loads', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        footerHarness(listWith(isLoadingMore: true), () {}),
+      );
+
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.bySemanticsLabel(l10n.listLoadingMore), findsOneWidget);
+      expect(find.text(l10n.errorRetry), findsNothing);
+    });
+
+    testWidgets('shows the failure message and a Retry that calls onRetry', (
+      tester,
+    ) async {
+      var retryCalls = 0;
+      await tester.pumpWidget(
+        footerHarness(listWith(loadMoreFailed: true), () => retryCalls++),
+      );
+
+      expect(find.text(l10n.listLoadMoreFailed), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+
+      await tester.tap(find.text(l10n.errorRetry));
+      await tester.pump();
+
+      expect(retryCalls, 1);
+    });
+
+    testWidgets('renders nothing when idle', (tester) async {
+      await tester.pumpWidget(footerHarness(listWith(), () {}));
+
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.text(l10n.listLoadMoreFailed), findsNothing);
+      expect(find.text(l10n.errorRetry), findsNothing);
+    });
   });
 }
