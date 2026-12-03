@@ -50,12 +50,16 @@ class App extends StatelessWidget {
         ),
       ],
       // The app-level cubits outlive a session. On logout (manual or an expired
-      // session) the owner cubit is reset so the next owner to log in doesn't
-      // inherit the previous one's search term. Coordinated here, not inside
-      // the cubit, so the cubit never depends on AuthBloc.
+      // session) the reservation cubits are reset, so the next user to log in
+      // inherits neither the previous user's lists nor the owner search term.
+      // Coordinated here, not inside the cubits, so they never depend on
+      // AuthBloc.
       child: BlocListener<AuthBloc, AuthState>(
         listenWhen: (_, current) => current is AuthUnauthenticated,
-        listener: (context, _) => context.read<OwnerReservationCubit>().reset(),
+        listener: (context, _) {
+          context.read<OwnerReservationCubit>().reset();
+          context.read<CustomerReservationCubit>().reset();
+        },
         // BlocBuilder must sit here — inside MultiBlocProvider's subtree — so
         // its context can reach LocaleCubit. App.build's own context is above
         // the provider, so context.watch<LocaleCubit>() would fail there.

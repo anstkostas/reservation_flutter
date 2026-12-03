@@ -9,13 +9,17 @@
 ///   2026-12-01; cubit "Mutation flow" docs); loadMore guards, synchronous
 ///   isLoadingMore emit, failure keeps items + sets loadMoreFailed (never
 ///   Failure). Other-tab preservation and the stale-page drop come from the
-///   loadMore dartdoc.
+///   loadMore dartdoc. reset (logout) starts a new session: requests from an
+///   earlier session never emit (cubit "Session" docs; DECISIONS "Session
+///   reset for app-level cubits").
 /// Covers: fetchMine success / failure (with + null code); create, update,
 ///   cancel success (dual-emit, both first pages re-fetched) + failure
 ///   (previous Loaded restored, re-fetch skipped); re-fetch failure after a
 ///   successful create; loadMore append per view, guards (loading, no more,
 ///   not Loaded), failure flag, concurrent loadMore on both tabs, page dropped
-///   when a cancel reloaded the tabs meanwhile; isClosed-guard: fetchMine
+///   when a cancel reloaded the tabs meanwhile; reset (Initial, in-flight
+///   fetchMine dropped, old-session fetch landing after the new session's
+///   fetch dropped, in-flight action dropped); isClosed-guard: fetchMine
 ///   pre-Loaded, create pre-ActionSuccess, create pre-Loaded.
 /// Not yet covered: catch-block isClosed guard (all methods — closing cubit between throw
 ///   and catch is not realistically testable with blocTest); ActionSuccess guard for update
@@ -551,6 +555,118 @@ void main() {
         const CustomerReservationActionSuccess(),
         loaded,
       ],
+    );
+  });
+
+  group('reset', () {
+    late Completer<PagedResult<ReservationModel>> oldSessionFetch;
+    late Completer<ReservationModel> oldSessionCreate;
+
+    blocTest<CustomerReservationCubit, CustomerReservationState>(
+      'emits [Initial]',
+      build: () => CustomerReservationCubit(repo),
+      seed: () => loaded,
+      act: (cubit) => cubit.reset(),
+      expect: () => const [CustomerReservationInitial()],
+    );
+
+    blocTest<CustomerReservationCubit, CustomerReservationState>(
+      'drops a fetchMine still in flight',
+      setUp: () {
+        stubFirstPages();
+        oldSessionFetch = Completer();
+        when(
+          () => repo.getMyReservationsPage(
+            view: ReservationView.upcoming,
+            limit: _pageSize,
+          ),
+        ).thenAnswer((_) => oldSessionFetch.future);
+      },
+      build: () => CustomerReservationCubit(repo),
+      act: (cubit) async {
+        unawaited(cubit.fetchMine());
+        cubit.reset();
+        oldSessionFetch.complete(upcomingFirstPage);
+        await Future<void>.delayed(Duration.zero);
+      },
+      expect: () => const [
+        CustomerReservationLoading(),
+        CustomerReservationInitial(),
+      ],
+    );
+
+    blocTest<CustomerReservationCubit, CustomerReservationState>(
+      "an old session's fetch landing after the new session's fetch is "
+      "dropped — the next user never sees the previous user's lists",
+      setUp: () {
+        stubFirstPages();
+        oldSessionFetch = Completer();
+        var upcomingCalls = 0;
+        when(
+          () => repo.getMyReservationsPage(
+            view: ReservationView.upcoming,
+            limit: _pageSize,
+          ),
+        ).thenAnswer((_) {
+          upcomingCalls++;
+          // Call 1 is the previous user's fetch — held until after the next
+          // user's fetch (call 2) has completed.
+          if (upcomingCalls == 1) return oldSessionFetch.future;
+          return Future.value(upcomingFirstPage);
+        });
+      },
+      build: () => CustomerReservationCubit(repo),
+      act: (cubit) async {
+        unawaited(cubit.fetchMine());
+        cubit.reset();
+        await cubit.fetchMine();
+        oldSessionFetch.complete(
+          PagedResult(
+            items: [up2],
+            meta: const PageMeta(hasMore: false, total: 1),
+          ),
+        );
+        await Future<void>.delayed(Duration.zero);
+      },
+      expect: () => [
+        const CustomerReservationLoading(),
+        const CustomerReservationInitial(),
+        const CustomerReservationLoading(),
+        loaded,
+      ],
+    );
+
+    blocTest<CustomerReservationCubit, CustomerReservationState>(
+      'drops an action still in flight — no ActionSuccess, no reload',
+      setUp: () {
+        oldSessionCreate = Completer();
+        when(
+          () => repo.create(
+            restaurantId: any(named: 'restaurantId'),
+            scheduledAt: any(named: 'scheduledAt'),
+            people: any(named: 'people'),
+          ),
+        ).thenAnswer((_) => oldSessionCreate.future);
+      },
+      build: () => CustomerReservationCubit(repo),
+      seed: () => loaded,
+      act: (cubit) async {
+        unawaited(
+          cubit.create(
+            restaurantId: 'rest1',
+            scheduledAt: DateTime(2026, 8, 15, 19, 30),
+            people: 2,
+          ),
+        );
+        cubit.reset();
+        oldSessionCreate.complete(up1);
+        await Future<void>.delayed(Duration.zero);
+      },
+      expect: () => const [
+        CustomerReservationActionInProgress(),
+        CustomerReservationInitial(),
+      ],
+      verify: (_) => verifyNoPageFetched(),
     );
   });
 

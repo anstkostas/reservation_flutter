@@ -25,6 +25,12 @@ part 'customer_reservation_state.dart';
 /// the reservations screen behind a sheet reads the same stream — it skips
 /// `Action*` states, and a failed action never replaces its list.
 ///
+/// ## Session
+///
+/// [reset] (called on logout) starts a new session. A fetch or action that
+/// started in an earlier session never emits — its data belongs to the
+/// previous user.
+///
 /// ## When this pattern applies
 ///
 /// **Dual-emit mutation feedback** — `ActionSuccess` for the snackbar, then
@@ -39,20 +45,37 @@ class CustomerReservationCubit extends Cubit<CustomerReservationState> {
 
   final ReservationRepository _repository;
 
+  /// Incremented by [reset]. A request that started before the latest reset
+  /// belongs to the previous session and must not emit.
+  int _session = 0;
+
   /// Fetches the first page of both tabs in parallel.
   ///
   /// Emits [CustomerReservationLoaded] on success,
-  /// [CustomerReservationFailure] if either request fails.
+  /// [CustomerReservationFailure] if either request fails — unless [reset]
+  /// was called meanwhile (the result belongs to the previous session).
   Future<void> fetchMine() async {
+    final session = _session;
     emit(const CustomerReservationLoading());
     try {
       final loaded = await _fetchFirstPages();
-      if (isClosed) return;
+      if (_isStale(session)) return;
       emit(loaded);
     } on AppException catch (e) {
-      if (isClosed) return;
+      if (_isStale(session)) return;
       emit(CustomerReservationFailure(e.message, code: e.code));
     }
+  }
+
+  /// Forgets the current session's lists and drops every request still in
+  /// flight (a fetch or an action's reload lands without emitting).
+  ///
+  /// Emits [CustomerReservationInitial]. Called on logout — this cubit is
+  /// app-level, so without it the previous customer's reservations would stay
+  /// in memory, and a slow request could show them to the next user.
+  void reset() {
+    _session++;
+    emit(const CustomerReservationInitial());
   }
 
   /// Fetches the next page of the [view] tab and appends it to that slice.
@@ -137,27 +160,32 @@ class CustomerReservationCubit extends Cubit<CustomerReservationState> {
   /// re-fetch *after* a successful action emits [CustomerReservationFailure]:
   /// the list on screen is stale at that point, so the screen should say so.
   Future<void> _runAction(Future<void> Function() action) async {
+    final session = _session;
     final previous = state;
     emit(const CustomerReservationActionInProgress());
     try {
       await action();
     } on AppException catch (e) {
-      if (isClosed) return;
+      if (_isStale(session)) return;
       emit(CustomerReservationActionFailure(e.message, code: e.code));
       emit(previous);
       return;
     }
-    if (isClosed) return;
+    if (_isStale(session)) return;
     emit(const CustomerReservationActionSuccess());
     try {
       final loaded = await _fetchFirstPages();
-      if (isClosed) return;
+      if (_isStale(session)) return;
       emit(loaded);
     } on AppException catch (e) {
-      if (isClosed) return;
+      if (_isStale(session)) return;
       emit(CustomerReservationFailure(e.message, code: e.code));
     }
   }
+
+  /// Whether a request that started in [session] must not emit: the cubit
+  /// closed, or [reset] started a new session while it was in flight.
+  bool _isStale(int session) => isClosed || session != _session;
 
   /// Fetches the first page of both tabs in parallel.
   ///
