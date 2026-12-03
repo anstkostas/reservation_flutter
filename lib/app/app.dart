@@ -49,49 +49,58 @@ class App extends StatelessWidget {
           create: (_) => OwnerReservationCubit(_getIt<ReservationRepository>()),
         ),
       ],
-      // BlocBuilder must sit here — inside MultiBlocProvider's subtree — so its
-      // context can reach LocaleCubit. App.build's own context is above the
-      // provider, so context.watch<LocaleCubit>() would fail there.
-      //
-      // When LocaleCubit emits a new Locale (user switches language), BlocBuilder
-      // rebuilds MaterialApp.router with the updated locale: value. Without this,
-      // MaterialApp would only read the locale once at startup and never update.
-      child: BlocBuilder<LocaleCubit, Locale>(
-        builder: (context, locale) {
-          return MaterialApp.router(
-            title: 'Antigravity',
-            debugShowCheckedModeBanner: false,
-            routerConfig: appRouter,
-            locale: locale,
+      // The app-level cubits outlive a session. On logout (manual or an expired
+      // session) the owner cubit is reset so the next owner to log in doesn't
+      // inherit the previous one's search term. Coordinated here, not inside
+      // the cubit, so the cubit never depends on AuthBloc.
+      child: BlocListener<AuthBloc, AuthState>(
+        listenWhen: (_, current) => current is AuthUnauthenticated,
+        listener: (context, _) => context.read<OwnerReservationCubit>().reset(),
+        // BlocBuilder must sit here — inside MultiBlocProvider's subtree — so
+        // its context can reach LocaleCubit. App.build's own context is above
+        // the provider, so context.watch<LocaleCubit>() would fail there.
+        //
+        // When LocaleCubit emits a new Locale (user switches language),
+        // BlocBuilder rebuilds MaterialApp.router with the updated locale:
+        // value. Without this, MaterialApp would only read the locale once at
+        // startup and never update.
+        child: BlocBuilder<LocaleCubit, Locale>(
+          builder: (context, locale) {
+            return MaterialApp.router(
+              title: 'Antigravity',
+              debugShowCheckedModeBanner: false,
+              routerConfig: appRouter,
+              locale: locale,
 
-            /// INFO: builder is a special hook that wraps the entire navigator — it sits just
-            /// above every route but just below MaterialApp itself. The child it
-            /// receives is GoRouter's full navigator widget.
-            // Responsive theme — reads screen size from MediaQuery and builds a
-            // TextTheme with font sizes appropriate for the current layout tier.
-            // Widgets consume Theme.of(context) as normal — no LayoutBuilder needed.
-            builder: (context, child) {
-              final size = MediaQuery.sizeOf(context);
-              return Theme(data: AppTheme.themeData(size), child: child!);
-            },
+              /// INFO: builder is a special hook that wraps the entire navigator — it sits just
+              /// above every route but just below MaterialApp itself. The child it
+              /// receives is GoRouter's full navigator widget.
+              // Responsive theme — reads screen size from MediaQuery and builds a
+              // TextTheme with font sizes appropriate for the current layout tier.
+              // Widgets consume Theme.of(context) as normal — no LayoutBuilder needed.
+              builder: (context, child) {
+                final size = MediaQuery.sizeOf(context);
+                return Theme(data: AppTheme.themeData(size), child: child!);
+              },
 
-            localizationsDelegates: const [
-              // Our generated delegate — teaches Flutter how to load app_en.arb
-              // and app_el.arb for the active locale. Without this, any call to
-              // AppLocalizations.of(context) in a widget would return null.
-              AppLocalizations.delegate,
-              // Flutter's own delegates — required for date/time pickers and
-              // built-in widget labels (e.g. "OK", "Cancel") to be localised.
-              GlobalMaterialLocalizations.delegate,
-              GlobalWidgetsLocalizations.delegate,
-              GlobalCupertinoLocalizations.delegate,
-            ],
-            // Derived from SupportedLocale enum — add languages there, not here.
-            supportedLocales: SupportedLocale.values
-                .map((e) => e.locale)
-                .toList(),
-          );
-        },
+              localizationsDelegates: const [
+                // Our generated delegate — teaches Flutter how to load app_en.arb
+                // and app_el.arb for the active locale. Without this, any call to
+                // AppLocalizations.of(context) in a widget would return null.
+                AppLocalizations.delegate,
+                // Flutter's own delegates — required for date/time pickers and
+                // built-in widget labels (e.g. "OK", "Cancel") to be localised.
+                GlobalMaterialLocalizations.delegate,
+                GlobalWidgetsLocalizations.delegate,
+                GlobalCupertinoLocalizations.delegate,
+              ],
+              // Derived from SupportedLocale enum — add languages there, not here.
+              supportedLocales: SupportedLocale.values
+                  .map((e) => e.locale)
+                  .toList(),
+            );
+          },
+        ),
       ),
     );
   }

@@ -6,7 +6,7 @@
 ///   resolve emits ActionInProgress → ActionSuccess → Loaded and reloads both
 ///   slices with the current search (BRAIN_INDEX dual-emit gotcha); a failed
 ///   resolve emits ActionInProgress → ActionFailure → Loaded, reloading both
-///   slices too (TODO "failed owner resolve blanks the dashboard", decided
+///   slices too (TODO.md issue "failed owner resolve blanks the dashboard", decided
 ///   2026-12-03: reload, don't restore the previous state); search is trimmed
 ///   and empty → no search; loadMore guards + failure flag (never Failure).
 ///   setSearch emitting no Loading and dropping out-of-order responses come
@@ -16,7 +16,9 @@
 /// Covers: fetchOwner success / failure (with + null code); setSearch (term
 ///   forwarded to both views, trimmed, cleared, unchanged-term no-op, stale
 ///   response dropped, searchTerm getter); resolve success (dual-emit, current
-///   search kept) + failure (both tabs reloaded); loadMore (search + cursor
+///   search kept) + failure (both tabs reloaded); reset (Initial, searchTerm
+///   cleared, next fetch unfiltered, in-flight load dropped; from the issue
+///   "owner search term survives logout" (TODO.md)); loadMore (search + cursor
 ///   forwarded, guards, failure flag); load ordering (loadMore page dropped
 ///   on a setSearch reload, loadMore during setSearch uses the loaded term,
 ///   stale resolve reload dropped, setSearch during resolve dropped, failed
@@ -367,6 +369,69 @@ void main() {
         loaded,
       ],
       verify: (_) => verifyBothViewsFetched(),
+    );
+  });
+
+  group('reset', () {
+    blocTest<OwnerReservationCubit, OwnerReservationState>(
+      'emits [Initial] and clears the search term',
+      setUp: stubMaria,
+      build: () => OwnerReservationCubit(repo),
+      seed: () => loaded,
+      act: (cubit) async {
+        await cubit.setSearch('maria');
+        cubit.reset();
+      },
+      expect: () => [loadedMaria, const OwnerReservationInitial()],
+      verify: (cubit) => expect(cubit.searchTerm, ''),
+    );
+
+    blocTest<OwnerReservationCubit, OwnerReservationState>(
+      'the next fetchOwner after a reset loads with no search',
+      setUp: () {
+        stubMaria();
+        stubUnfiltered();
+      },
+      build: () => OwnerReservationCubit(repo),
+      seed: () => loaded,
+      act: (cubit) async {
+        await cubit.setSearch('maria');
+        cubit.reset();
+        await cubit.fetchOwner();
+      },
+      expect: () => [
+        loadedMaria,
+        const OwnerReservationInitial(),
+        const OwnerReservationLoading(),
+        loaded,
+      ],
+      verify: (_) => verifyBothViewsFetched(),
+    );
+
+    late Completer<PagedResult<ReservationModel>> pendingSearch;
+
+    blocTest<OwnerReservationCubit, OwnerReservationState>(
+      'drops a first-page load still in flight',
+      setUp: () {
+        pendingSearch = Completer();
+        stubMaria();
+        when(
+          () => repo.getOwnerReservationsPage(
+            view: ReservationView.upcoming,
+            search: 'maria',
+            limit: _pageSize,
+          ),
+        ).thenAnswer((_) => pendingSearch.future);
+      },
+      build: () => OwnerReservationCubit(repo),
+      seed: () => loaded,
+      act: (cubit) async {
+        unawaited(cubit.setSearch('maria'));
+        cubit.reset();
+        pendingSearch.complete(page([maria]));
+        await Future<void>.delayed(Duration.zero);
+      },
+      expect: () => const [OwnerReservationInitial()],
     );
   });
 

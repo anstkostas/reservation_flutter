@@ -161,6 +161,19 @@ class OwnerReservationCubit extends Cubit<OwnerReservationState> {
     await _loadFirstPages();
   }
 
+  /// Forgets everything from the current session: the search term, the lists,
+  /// and any first-page load still in flight (it is dropped when it lands).
+  ///
+  /// Emits [OwnerReservationInitial]. Called on logout — this cubit is
+  /// app-level, so without it the next owner to log in would inherit the
+  /// previous owner's search term.
+  void reset() {
+    _search = null;
+    _loadedSearch = null;
+    _loadGeneration++;
+    emit(const OwnerReservationInitial());
+  }
+
   /// Fetches the first page of both tabs for the current search term and
   /// emits the result — only if no newer first-page load (or resolve) started
   /// meanwhile. The single place that records [_loadedSearch].
