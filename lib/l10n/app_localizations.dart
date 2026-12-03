@@ -110,6 +110,12 @@ abstract class AppLocalizations {
   /// **'Restaurants'**
   String get navRestaurants;
 
+  /// Tooltip / screen-reader label of the navigation menu button shown on phone widths
+  ///
+  /// In en, this message translates to:
+  /// **'Menu'**
+  String get navMenuTooltip;
+
   /// Navigation bar link to the login page — shown when the user is not authenticated
   ///
   /// In en, this message translates to:

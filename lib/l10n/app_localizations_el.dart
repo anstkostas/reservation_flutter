@@ -15,6 +15,9 @@ class AppLocalizationsEl extends AppLocalizations {
   String get navRestaurants => 'Εστιατόρια';
 
   @override
+  String get navMenuTooltip => 'Μενού';
+
+  @override
   String get navLogIn => 'Σύνδεση';
 
   @override

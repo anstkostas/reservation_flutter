@@ -14,10 +14,13 @@ import 'package:antigravity_client/models/models.dart';
 
 /// Global navigation bar — mirrors the React web client layout.
 ///
-/// Structure (all screen sizes):
-/// - Left: app logo — tappable, navigates to /restaurants
+/// Structure:
+/// - Left: app logo — tappable, navigates to /
 /// - Centre: Restaurants link — active-state highlight when on /restaurants
 /// - Right: user avatar + dropdown (authenticated) or Log-in button (unauthenticated)
+///
+/// Below [Breakpoints.md] the centre link would overflow, so it moves into a
+/// menu button left of the logo — mirrors React's `NavbarSheet` (`md:hidden`).
 ///
 /// The Log-in button is hidden on /login to avoid redundancy.
 class AppNavbar extends StatelessWidget implements PreferredSizeWidget {
@@ -43,6 +46,7 @@ class AppNavbar extends StatelessWidget implements PreferredSizeWidget {
         final user = authState is AuthAuthenticated ? authState.user : null;
         final location = GoRouterState.of(context).matchedLocation;
         final isLoginPage = location == '/login';
+        final isPhone = MediaQuery.sizeOf(context).width < Breakpoints.md;
 
         return AppBar(
           automaticallyImplyLeading: false,
@@ -59,8 +63,15 @@ class AppNavbar extends StatelessWidget implements PreferredSizeWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 spacing: 8,
                 children: [
-                  const _LogoButton(),
-                  const _RestaurantsLink(),
+                  if (isPhone)
+                    const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [_NavMenuButton(), _LogoButton()],
+                    )
+                  else ...[
+                    const _LogoButton(),
+                    const _RestaurantsLink(),
+                  ],
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -118,6 +129,34 @@ class _RestaurantsLink extends StatelessWidget {
             ? Theme.of(context).colorScheme.primary
             : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
       ),
+    );
+  }
+}
+
+/// Phone-width stand-in for the centre links: a menu button listing them.
+class _NavMenuButton extends StatelessWidget {
+  const _NavMenuButton();
+
+  @override
+  Widget build(BuildContext context) {
+    return PopupMenuButton<String>(
+      tooltip: AppLocalizations.of(context)!.navMenuTooltip,
+      offset: const Offset(0, 44),
+      color: Theme.of(context).colorScheme.surface,
+      icon: const Icon(Icons.menu),
+      onSelected: (route) => context.go(route),
+      itemBuilder: (menuContext) => [
+        PopupMenuItem<String>(
+          value: '/restaurants',
+          child: Row(
+            children: [
+              const Icon(Icons.restaurant_menu, size: 18),
+              const SizedBox(width: 8),
+              Text(AppLocalizations.of(menuContext)!.navRestaurants),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
