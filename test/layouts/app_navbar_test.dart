@@ -8,6 +8,10 @@
 /// A RenderFlex overflow is reported as a test failure, so pumping at phone
 /// width is itself the overflow check.
 ///
+/// Centering — the root to-do list's issue "navbar Restaurants link isn't
+/// centered on the screen": on tablet/desktop the link sits at the screen's
+/// horizontal center, whatever the side groups' widths (React parity).
+///
 /// Not yet covered: user menu items, language menu, Log-in button hidden on
 /// /login, active-link highlight.
 library;
@@ -109,5 +113,22 @@ void main() {
 
     expect(find.text(l10n.navRestaurants), findsOneWidget);
     expect(find.byTooltip(l10n.navMenuTooltip), findsNothing);
+  });
+
+  testWidgets('desktop width: the Restaurants link is centered on the screen', (
+    tester,
+  ) async {
+    // Logged out: the right group (flag + Log in) is wider than the logo, so
+    // spacing the three items evenly would push the link off-center.
+    await pumpNavbar(tester, _desktopSize);
+
+    final linkButton = find.ancestor(
+      of: find.text(l10n.navRestaurants),
+      matching: find.byWidgetPredicate((widget) => widget is TextButton),
+    );
+    expect(
+      tester.getCenter(linkButton.first).dx,
+      moreOrLessEquals(_desktopSize.width / 2, epsilon: 0.5),
+    );
   });
 }

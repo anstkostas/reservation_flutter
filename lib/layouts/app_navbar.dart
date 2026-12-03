@@ -47,6 +47,20 @@ class AppNavbar extends StatelessWidget implements PreferredSizeWidget {
         final location = GoRouterState.of(context).matchedLocation;
         final isLoginPage = location == '/login';
         final isPhone = MediaQuery.sizeOf(context).width < Breakpoints.md;
+        final rightGroup = Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const _LanguageMenuButton(),
+            const SizedBox(width: 4),
+            if (user != null)
+              _UserMenuButton(user: user)
+            else if (!isLoginPage)
+              TextButton(
+                onPressed: () => context.go('/login'),
+                child: Text(AppLocalizations.of(context)!.navLogIn),
+              ),
+          ],
+        );
 
         return AppBar(
           automaticallyImplyLeading: false,
@@ -63,29 +77,29 @@ class AppNavbar extends StatelessWidget implements PreferredSizeWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 spacing: 8,
                 children: [
-                  if (isPhone)
+                  if (isPhone) ...[
                     const Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [_NavMenuButton(), _LogoButton()],
-                    )
-                  else ...[
-                    const _LogoButton(),
+                    ),
+                    rightGroup,
+                  ] else ...[
+                    // Equal flex on both sides keeps the link at the screen
+                    // center, whatever the side groups' widths.
+                    const Expanded(
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: _LogoButton(),
+                      ),
+                    ),
                     const _RestaurantsLink(),
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: rightGroup,
+                      ),
+                    ),
                   ],
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const _LanguageMenuButton(),
-                      const SizedBox(width: 4),
-                      if (user != null)
-                        _UserMenuButton(user: user)
-                      else if (!isLoginPage)
-                        TextButton(
-                          onPressed: () => context.go('/login'),
-                          child: Text(AppLocalizations.of(context)!.navLogIn),
-                        ),
-                    ],
-                  ),
                 ],
               ),
             ),
