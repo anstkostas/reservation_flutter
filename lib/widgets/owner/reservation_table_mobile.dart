@@ -8,13 +8,15 @@ import 'package:antigravity_client/cubits/reservations/owner/owner_reservation_c
 import 'package:antigravity_client/l10n/app_localizations.dart';
 import 'package:antigravity_client/models/models.dart';
 import 'package:antigravity_client/widgets/infinite_scroll_listener.dart';
+import 'package:antigravity_client/widgets/owner/resolve_actions_builder.dart';
 import 'package:antigravity_client/widgets/reservations/reservation_status_badge.dart';
 
 /// Mobile card list view of the owner's reservations.
 ///
 /// Renders a [ListView] of cards. Each card shows customer name + email,
 /// date, time, people (as icon chips), status badge, and — when [showActions]
-/// is true and the scheduled time has passed — inline Complete / No-show buttons.
+/// is true and the scheduled time has passed — inline Complete / No-show buttons,
+/// disabled while that card's resolve is in flight ([ResolveActionsBuilder]).
 ///
 /// Infinitely scrolled: nearing the end calls
 /// [OwnerReservationCubit.loadMore] for [view]; the last row shows the
@@ -172,52 +174,51 @@ class ReservationTableMobile extends StatelessWidget {
             if (showActions) ...[
               const SizedBox(height: 12),
               if (canUpdate)
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () => _resolve(
-                          context,
-                          reservation.id,
-                          ReservationStatus.completed,
-                        ),
-                        icon: const Icon(
-                          Icons.check_circle_outline,
-                          size: 16,
-                          color: Colors.green,
-                        ),
-                        label: Text(
-                          l10n.ownerMobileComplete,
-                          style: const TextStyle(color: Colors.green),
-                        ),
-                        style: OutlinedButton.styleFrom(
-                          side: const BorderSide(color: Colors.green),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () => _resolve(
-                          context,
-                          reservation.id,
-                          ReservationStatus.noShow,
-                        ),
-                        icon: const Icon(
-                          Icons.cancel_outlined,
-                          size: 16,
-                          color: Colors.red,
-                        ),
-                        label: Text(
-                          l10n.ownerMobileNoShow,
-                          style: const TextStyle(color: Colors.red),
-                        ),
-                        style: OutlinedButton.styleFrom(
-                          side: const BorderSide(color: Colors.red),
+                ResolveActionsBuilder(
+                  reservationId: reservation.id,
+                  builder: (context, isResolving, resolve) => Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: isResolving
+                              ? null
+                              : () => resolve(ReservationStatus.completed),
+                          icon: const Icon(
+                            Icons.check_circle_outline,
+                            size: 16,
+                            color: Colors.green,
+                          ),
+                          label: Text(
+                            l10n.ownerMobileComplete,
+                            style: const TextStyle(color: Colors.green),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            side: const BorderSide(color: Colors.green),
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: isResolving
+                              ? null
+                              : () => resolve(ReservationStatus.noShow),
+                          icon: const Icon(
+                            Icons.cancel_outlined,
+                            size: 16,
+                            color: Colors.red,
+                          ),
+                          label: Text(
+                            l10n.ownerMobileNoShow,
+                            style: const TextStyle(color: Colors.red),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            side: const BorderSide(color: Colors.red),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 )
               else
                 Center(
@@ -236,12 +237,6 @@ class ReservationTableMobile extends StatelessWidget {
         ),
       ),
     );
-  }
-
-  /// Captures the cubit before firing — avoids stale context after async gap.
-  void _resolve(BuildContext context, String id, ReservationStatus status) {
-    final cubit = context.read<OwnerReservationCubit>();
-    cubit.resolve(id: id, status: status);
   }
 }
 

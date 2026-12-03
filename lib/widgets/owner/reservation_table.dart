@@ -8,6 +8,7 @@ import 'package:antigravity_client/cubits/reservations/owner/owner_reservation_c
 import 'package:antigravity_client/l10n/app_localizations.dart';
 import 'package:antigravity_client/models/models.dart';
 import 'package:antigravity_client/widgets/infinite_scroll_listener.dart';
+import 'package:antigravity_client/widgets/owner/resolve_actions_builder.dart';
 import 'package:antigravity_client/widgets/reservations/reservation_status_badge.dart';
 
 /// Desktop/tablet table view of the owner's reservations.
@@ -15,7 +16,8 @@ import 'package:antigravity_client/widgets/reservations/reservation_status_badge
 /// Renders a [DataTable] with columns: Customer (name + email), Date, Time,
 /// People, Status, and (optionally) Actions. [showActions] is false on the
 /// History tab. Action buttons are only enabled once [_canUpdate] returns true
-/// — i.e. the reservation's scheduled time has passed.
+/// — i.e. the reservation's scheduled time has passed — and are disabled
+/// while that row's resolve is in flight ([ResolveActionsBuilder]).
 ///
 /// Infinitely scrolled: nearing the end calls
 /// [OwnerReservationCubit.loadMore] for [view]; a footer row shows the
@@ -175,38 +177,37 @@ class ReservationTable extends StatelessWidget {
         if (showActions)
           DataCell(
             _canUpdate(reservation.scheduledAt)
-                ? Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Tooltip(
-                        message: l10n.ownerTableMarkCompleted,
-                        child: IconButton(
-                          onPressed: () => _resolve(
-                            context,
-                            reservation.id,
-                            ReservationStatus.completed,
-                          ),
-                          icon: const Icon(
-                            Icons.check_circle_outline,
-                            color: Colors.green,
-                          ),
-                        ),
-                      ),
-                      Tooltip(
-                        message: l10n.ownerTableMarkNoShow,
-                        child: IconButton(
-                          onPressed: () => _resolve(
-                            context,
-                            reservation.id,
-                            ReservationStatus.noShow,
-                          ),
-                          icon: const Icon(
-                            Icons.cancel_outlined,
-                            color: Colors.red,
+                ? ResolveActionsBuilder(
+                    reservationId: reservation.id,
+                    builder: (context, isResolving, resolve) => Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Tooltip(
+                          message: l10n.ownerTableMarkCompleted,
+                          child: IconButton(
+                            onPressed: isResolving
+                                ? null
+                                : () => resolve(ReservationStatus.completed),
+                            icon: const Icon(
+                              Icons.check_circle_outline,
+                              color: Colors.green,
+                            ),
                           ),
                         ),
-                      ),
-                    ],
+                        Tooltip(
+                          message: l10n.ownerTableMarkNoShow,
+                          child: IconButton(
+                            onPressed: isResolving
+                                ? null
+                                : () => resolve(ReservationStatus.noShow),
+                            icon: const Icon(
+                              Icons.cancel_outlined,
+                              color: Colors.red,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   )
                 : Text(
                     l10n.ownerTableArrivingSoon,
@@ -218,11 +219,5 @@ class ReservationTable extends StatelessWidget {
           ),
       ],
     );
-  }
-
-  /// Captures the cubit before firing — avoids stale context after async gap.
-  void _resolve(BuildContext context, String id, ReservationStatus status) {
-    final cubit = context.read<OwnerReservationCubit>();
-    cubit.resolve(id: id, status: status);
   }
 }
