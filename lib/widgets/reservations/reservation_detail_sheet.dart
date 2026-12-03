@@ -75,20 +75,22 @@ class _ReservationDetailSheetState extends State<ReservationDetailSheet> {
     if (!(_formKey.currentState?.saveAndValidate() ?? false)) return;
     final values = _formKey.currentState!.value;
 
-    final date = values['date'] as DateTime;
-    final time = values['time'] as DateTime;
-    final scheduledAt = DateTime(
-      date.year,
-      date.month,
-      date.day,
-      time.hour,
-      time.minute,
+    final scheduledAt = _combineDateAndTime(
+      values['date'] as DateTime,
+      values['time'] as DateTime,
     );
     final people = int.parse(values['people'] as String);
 
     context.read<CustomerReservationCubit>().update(
       id: widget.reservation.id,
-      scheduledAt: scheduledAt,
+      // Sent only when it changed: the backend runs the lead-time, 4-hour and
+      // capacity checks whenever scheduledAt is present, so a guests-only edit
+      // close to the slot would otherwise be rejected.
+      scheduledAt: _isOriginalTime(scheduledAt, widget.reservation.scheduledAt)
+          ? null
+          : scheduledAt,
+      // Always sent, so the request is never empty (the backend requires at
+      // least one field). An unchanged count triggers no backend checks.
       people: people,
     );
   }
@@ -277,6 +279,9 @@ class _EditForm extends StatelessWidget {
   final VoidCallback onSave;
   final VoidCallback onDiscard;
 
+  DateTime? _readDate() =>
+      formKey.currentState?.fields['date']?.value as DateTime?;
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -317,14 +322,26 @@ class _EditForm extends StatelessWidget {
               border: const OutlineInputBorder(),
               prefixIcon: const Icon(Icons.access_time),
             ),
-            validator: reservationTimeValidator(
-              readDate: () =>
-                  formKey.currentState?.fields['date']?.value as DateTime?,
-              requiredMessage: l10n.reservationEditSelectTime,
-              tooSoonMessage: l10n.validatorReservationTooSoon(
-                ReservationRules.minLeadMinutes,
-              ),
-            ),
+            validator: (time) {
+              final date = _readDate();
+              // Keeping the original slot is always allowed, even when it is
+              // now under the lead time — the save won't send scheduledAt.
+              if (date != null &&
+                  time != null &&
+                  _isOriginalTime(
+                    _combineDateAndTime(date, time),
+                    reservation.scheduledAt,
+                  )) {
+                return null;
+              }
+              return reservationTimeValidator(
+                readDate: _readDate,
+                requiredMessage: l10n.reservationEditSelectTime,
+                tooSoonMessage: l10n.validatorReservationTooSoon(
+                  ReservationRules.minLeadMinutes,
+                ),
+              )(time);
+            },
           ),
           const SizedBox(height: 16),
           AppTextField(
@@ -372,6 +389,24 @@ class _EditForm extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Joins the date picker's day with the time picker's hour and minute.
+DateTime _combineDateAndTime(DateTime date, DateTime time) =>
+    DateTime(date.year, date.month, date.day, time.hour, time.minute);
+
+/// Whether the local, minute-precision [scheduledAt] picked in the form is the
+/// reservation's [original] slot (a UTC instant from the API).
+bool _isOriginalTime(DateTime scheduledAt, DateTime original) {
+  final local = original.toLocal();
+  final originalToMinute = DateTime(
+    local.year,
+    local.month,
+    local.day,
+    local.hour,
+    local.minute,
+  );
+  return scheduledAt == originalToMinute;
 }
 
 /// Error-coloured message shown above the sheet's action buttons.
