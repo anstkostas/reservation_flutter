@@ -18,6 +18,7 @@ library;
 
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -91,6 +92,8 @@ void main() {
 
     expect(find.byTooltip(l10n.navMenuTooltip), findsOneWidget);
     expect(find.text(l10n.navRestaurants), findsNothing);
+    // React hides the logo below md (`hidden md:block`).
+    expect(find.byType(SvgPicture), findsNothing);
   });
 
   testWidgets('phone width: the menu\'s Restaurants item navigates', (
@@ -113,6 +116,7 @@ void main() {
 
     expect(find.text(l10n.navRestaurants), findsOneWidget);
     expect(find.byTooltip(l10n.navMenuTooltip), findsNothing);
+    expect(find.byType(SvgPicture), findsOneWidget);
   });
 
   testWidgets('desktop width: the Restaurants link is centered on the screen', (

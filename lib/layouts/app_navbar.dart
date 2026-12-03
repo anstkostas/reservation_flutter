@@ -20,7 +20,8 @@ import 'package:antigravity_client/models/models.dart';
 /// - Right: user avatar + dropdown (authenticated) or Log-in button (unauthenticated)
 ///
 /// Below [Breakpoints.md] the centre link would overflow, so it moves into a
-/// menu button left of the logo — mirrors React's `NavbarSheet` (`md:hidden`).
+/// menu button on the left and the logo is hidden — mirrors React's
+/// `NavbarSheet` (`md:hidden`) and its `hidden md:block` logo.
 ///
 /// The Log-in button is hidden on /login to avoid redundancy.
 class AppNavbar extends StatelessWidget implements PreferredSizeWidget {
@@ -78,10 +79,8 @@ class AppNavbar extends StatelessWidget implements PreferredSizeWidget {
                 spacing: 8,
                 children: [
                   if (isPhone) ...[
-                    const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [_NavMenuButton(), _LogoButton()],
-                    ),
+                    // No logo on phone — React hides it too (`hidden md:block`).
+                    const _NavMenuButton(),
                     rightGroup,
                   ] else ...[
                     // Equal flex on both sides keeps the link at the screen
