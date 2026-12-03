@@ -28,10 +28,23 @@ part 'owner_reservation_state.dart';
 ///
 /// ## Mutation flow
 ///
-/// After a successful resolve, the cubit:
-/// 1. Emits [OwnerReservationActionSuccess] — signals widgets to show feedback
-/// 2. Immediately re-fetches the first page of both tabs (keeping the current
-///    search) and emits [OwnerReservationLoaded] with fresh data
+/// A resolve emits [OwnerReservationActionInProgress], then:
+/// - **success** → [OwnerReservationActionSuccess] (signals widgets to show
+///   feedback);
+/// - **failure** → [OwnerReservationActionFailure] (the dashboard shows it in a
+///   SnackBar).
+///
+/// Either way it then re-fetches the first page of both tabs (keeping the
+/// current search) and emits [OwnerReservationLoaded]. The dashboard skips the
+/// `Action*` states, so its lists stay on screen throughout.
+///
+/// Why reload after a failure instead of re-emitting the state from before the
+/// resolve (as `CustomerReservationCubit` does): the resolve cancels any
+/// first-page load in flight (e.g. a search) and drops any next page that lands
+/// while it runs, and a second resolve can start while the first is still in
+/// flight. A saved "previous" state can therefore be stale, stuck on
+/// `isLoadingMore`, or itself an `Action*` state. A reload is always correct,
+/// and a failure such as "already resolved" also gets fresh data.
 class OwnerReservationCubit extends Cubit<OwnerReservationState> {
   OwnerReservationCubit(this._repository)
     : super(const OwnerReservationInitial());
@@ -123,17 +136,19 @@ class OwnerReservationCubit extends Cubit<OwnerReservationState> {
 
   /// Resolves the reservation with [id] to [status] (completed or no-show).
   ///
-  /// Emits [OwnerReservationLoading] → [OwnerReservationActionSuccess] →
-  /// [OwnerReservationLoaded] (both tabs re-fetched with the current search),
-  /// or [OwnerReservationFailure] if the resolve or the reload fails. Starting
-  /// a resolve invalidates any first-page load already in flight (its data
-  /// predates this write). The reload itself is dropped if a newer load (a
-  /// search change) starts before it completes — that one emits instead.
+  /// Emits [OwnerReservationActionInProgress], then
+  /// [OwnerReservationActionSuccess] or [OwnerReservationActionFailure], then
+  /// [OwnerReservationLoaded] (both tabs re-fetched with the current search) —
+  /// see "Mutation flow" in the class docs. Only a failed reload emits
+  /// [OwnerReservationFailure]. Starting a resolve invalidates any first-page
+  /// load already in flight (its data predates this write). The reload itself
+  /// is dropped if a newer load (a search change) starts before it completes —
+  /// that one emits instead.
   Future<void> resolve({
     required String id,
     required ReservationStatus status,
   }) async {
-    emit(const OwnerReservationLoading());
+    emit(const OwnerReservationActionInProgress());
     _loadGeneration++;
     try {
       await _repository.resolve(id: id, status: status);
@@ -141,8 +156,7 @@ class OwnerReservationCubit extends Cubit<OwnerReservationState> {
       emit(const OwnerReservationActionSuccess());
     } on AppException catch (e) {
       if (isClosed) return;
-      emit(OwnerReservationFailure(e.message, code: e.code));
-      return;
+      emit(OwnerReservationActionFailure(e.message, code: e.code));
     }
     await _loadFirstPages();
   }

@@ -13,7 +13,8 @@ final class OwnerReservationInitial extends OwnerReservationState {
   List<Object?> get props => [];
 }
 
-/// A first-page fetch or a mutation is in-flight.
+/// A first-page fetch is in flight (resolve uses
+/// [OwnerReservationActionInProgress] instead).
 final class OwnerReservationLoading extends OwnerReservationState {
   const OwnerReservationLoading();
 
@@ -65,6 +66,33 @@ final class OwnerReservationLoaded extends OwnerReservationState {
   List<Object?> get props => [upcoming, history];
 }
 
+/// A resolve mutation (completed or no-show) is in flight.
+///
+/// Separate from [OwnerReservationLoading] so the dashboard keeps its lists
+/// (and search field) on screen while the resolve runs.
+final class OwnerReservationActionInProgress extends OwnerReservationState {
+  const OwnerReservationActionInProgress();
+
+  @override
+  List<Object?> get props => [];
+}
+
+/// A resolve mutation failed.
+///
+/// Separate from [OwnerReservationFailure] so the dashboard never swaps its
+/// lists for an error view because a resolve failed — it shows a SnackBar.
+/// The cubit then reloads both tabs. [message] / [code] follow the same
+/// contract as [OwnerReservationFailure].
+final class OwnerReservationActionFailure extends OwnerReservationState {
+  const OwnerReservationActionFailure(this.message, {this.code});
+
+  final String message;
+  final String? code;
+
+  @override
+  List<Object?> get props => [message, code];
+}
+
 /// A resolve mutation (completed or no-show) completed successfully.
 ///
 /// Emitted immediately before the cubit re-fetches and emits
@@ -77,7 +105,8 @@ final class OwnerReservationActionSuccess extends OwnerReservationState {
   List<Object?> get props => [];
 }
 
-/// A fetch or mutation failed.
+/// Fetching the first pages failed (resolve uses
+/// [OwnerReservationActionFailure] instead).
 ///
 /// [message] is from the backend error response and is safe to display to the user.
 /// [code] is the machine-readable error code — use it to look up a localized string.

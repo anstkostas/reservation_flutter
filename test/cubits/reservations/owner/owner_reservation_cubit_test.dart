@@ -3,8 +3,11 @@
 /// Oracle: cursor-pagination plan §Phase 3 (3.3 cubit rules, 3.6 cases) +
 ///   §API contract — page size 50; first pages of both views via one
 ///   Loaded(upcoming, history); setSearch reloads both slices with the term;
-///   resolve keeps Loading → ActionSuccess → Loaded and reloads both slices
-///   with the current search (BRAIN_INDEX dual-emit gotcha); search is trimmed
+///   resolve emits ActionInProgress → ActionSuccess → Loaded and reloads both
+///   slices with the current search (BRAIN_INDEX dual-emit gotcha); a failed
+///   resolve emits ActionInProgress → ActionFailure → Loaded, reloading both
+///   slices too (TODO "failed owner resolve blanks the dashboard", decided
+///   2026-12-03: reload, don't restore the previous state); search is trimmed
 ///   and empty → no search; loadMore guards + failure flag (never Failure).
 ///   setSearch emitting no Loading and dropping out-of-order responses come
 ///   from its dartdoc. Load ordering (Phase 3 review S1–S3): only the most
@@ -13,10 +16,12 @@
 /// Covers: fetchOwner success / failure (with + null code); setSearch (term
 ///   forwarded to both views, trimmed, cleared, unchanged-term no-op, stale
 ///   response dropped, searchTerm getter); resolve success (dual-emit, current
-///   search kept) + failure (re-fetch skipped); loadMore (search + cursor
+///   search kept) + failure (both tabs reloaded); loadMore (search + cursor
 ///   forwarded, guards, failure flag); load ordering (loadMore page dropped
 ///   on a setSearch reload, loadMore during setSearch uses the loaded term,
-///   stale resolve reload dropped, setSearch during resolve dropped);
+///   stale resolve reload dropped, setSearch during resolve dropped, failed
+///   resolve ends on the in-flight search's lists, failed resolve during a
+///   loadMore ends on a fresh slice);
 ///   isClosed-guard: fetchOwner pre-Loaded,
 ///   resolve pre-ActionSuccess, resolve pre-Loaded.
 /// Not yet covered: catch-block isClosed guard (on AppException catch — closing cubit
@@ -271,7 +276,7 @@ void main() {
 
   group('resolve', () {
     blocTest<OwnerReservationCubit, OwnerReservationState>(
-      'emits [Loading, ActionSuccess, Loaded] with fresh first pages',
+      'emits [ActionInProgress, ActionSuccess, Loaded] with fresh first pages',
       setUp: () {
         when(
           () => repo.resolve(
@@ -285,7 +290,7 @@ void main() {
       act: (cubit) =>
           cubit.resolve(id: 'up1', status: ReservationStatus.completed),
       expect: () => [
-        const OwnerReservationLoading(),
+        const OwnerReservationActionInProgress(),
         const OwnerReservationActionSuccess(),
         loaded,
       ],
@@ -316,7 +321,7 @@ void main() {
       },
       expect: () => [
         loadedMaria,
-        const OwnerReservationLoading(),
+        const OwnerReservationActionInProgress(),
         const OwnerReservationActionSuccess(),
         loadedMaria,
       ],
@@ -335,28 +340,33 @@ void main() {
     );
 
     blocTest<OwnerReservationCubit, OwnerReservationState>(
-      'emits [Loading, Failure] and skips the re-fetch when the resolve throws',
-      setUp: () =>
-          when(
-            () => repo.resolve(
-              id: any(named: 'id'),
-              status: any(named: 'status'),
-            ),
-          ).thenThrow(
-            const AppException(
-              message: 'Not allowed',
-              statusCode: 403,
-              code: 'FORBIDDEN',
-            ),
+      'emits [ActionInProgress, ActionFailure, Loaded] — never the whole-page '
+      'Failure — and reloads both tabs when the resolve throws',
+      setUp: () {
+        when(
+          () => repo.resolve(
+            id: any(named: 'id'),
+            status: any(named: 'status'),
           ),
+        ).thenThrow(
+          const AppException(
+            message: 'Not allowed',
+            statusCode: 403,
+            code: 'FORBIDDEN',
+          ),
+        );
+        stubUnfiltered();
+      },
       build: () => OwnerReservationCubit(repo),
+      seed: () => loaded,
       act: (cubit) =>
           cubit.resolve(id: 'up1', status: ReservationStatus.noShow),
-      expect: () => const [
-        OwnerReservationLoading(),
-        OwnerReservationFailure('Not allowed', code: 'FORBIDDEN'),
+      expect: () => [
+        const OwnerReservationActionInProgress(),
+        const OwnerReservationActionFailure('Not allowed', code: 'FORBIDDEN'),
+        loaded,
       ],
-      verify: (_) => verifyNoPageFetched(),
+      verify: (_) => verifyBothViewsFetched(),
     );
   });
 
@@ -576,7 +586,7 @@ void main() {
         await Future<void>.delayed(Duration.zero);
       },
       expect: () => [
-        const OwnerReservationLoading(),
+        const OwnerReservationActionInProgress(),
         const OwnerReservationActionSuccess(),
         loadedMaria,
       ],
@@ -621,9 +631,98 @@ void main() {
         await Future<void>.delayed(Duration.zero);
       },
       expect: () => [
-        const OwnerReservationLoading(),
+        const OwnerReservationActionInProgress(),
         const OwnerReservationActionSuccess(),
         loadedMaria,
+      ],
+    );
+
+    blocTest<OwnerReservationCubit, OwnerReservationState>(
+      'a setSearch in flight when a resolve fails is not lost — the failure '
+      "reload ends on the search's lists",
+      setUp: () {
+        pending = Completer();
+        var mariaCalls = 0;
+        for (final view in ReservationView.values) {
+          when(
+            () => repo.getOwnerReservationsPage(
+              view: view,
+              search: 'maria',
+              limit: _pageSize,
+            ),
+          ).thenAnswer((_) {
+            mariaCalls++;
+            // Calls 1–2 are setSearch's (dropped by the resolve) — held until
+            // after it; calls 3–4 are the failure reload.
+            if (mariaCalls <= 2) return pending.future;
+            return Future.value(
+              view == ReservationView.upcoming ? page([maria]) : page([]),
+            );
+          });
+        }
+        when(
+          () => repo.resolve(
+            id: any(named: 'id'),
+            status: any(named: 'status'),
+          ),
+        ).thenThrow(
+          const AppException(message: 'Already resolved', statusCode: 400),
+        );
+      },
+      build: () => OwnerReservationCubit(repo),
+      seed: () => loaded,
+      act: (cubit) async {
+        unawaited(cubit.setSearch('maria'));
+        await cubit.resolve(id: 'up1', status: ReservationStatus.noShow);
+        pending.complete(page([up1, up2]));
+        await Future<void>.delayed(Duration.zero);
+      },
+      expect: () => [
+        const OwnerReservationActionInProgress(),
+        const OwnerReservationActionFailure('Already resolved'),
+        loadedMaria,
+      ],
+    );
+
+    blocTest<OwnerReservationCubit, OwnerReservationState>(
+      'a loadMore in flight when a resolve fails is dropped — the tab ends on '
+      'a fresh first page, not stuck on isLoadingMore',
+      setUp: () {
+        pending = Completer();
+        stubUnfiltered();
+        when(
+          () => repo.getOwnerReservationsPage(
+            view: ReservationView.upcoming,
+            cursor: 'u-c1',
+            limit: _pageSize,
+          ),
+        ).thenAnswer((_) => pending.future);
+        when(
+          () => repo.resolve(
+            id: any(named: 'id'),
+            status: any(named: 'status'),
+          ),
+        ).thenThrow(
+          const AppException(message: 'Already resolved', statusCode: 400),
+        );
+      },
+      build: () => OwnerReservationCubit(repo),
+      seed: () => loaded,
+      act: (cubit) async {
+        unawaited(cubit.loadMore(ReservationView.upcoming));
+        await cubit.resolve(id: 'up1', status: ReservationStatus.noShow);
+        pending.complete(page([up2]));
+        await Future<void>.delayed(Duration.zero);
+      },
+      expect: () => [
+        OwnerReservationLoaded(
+          upcoming: loaded.upcoming.copyWith(isLoadingMore: true),
+          history: loaded.history,
+        ),
+        const OwnerReservationActionInProgress(),
+        const OwnerReservationActionFailure('Already resolved'),
+        // isLoadingMore false again; the late next page is not appended.
+        loaded,
       ],
     );
   });
@@ -654,7 +753,8 @@ void main() {
     );
 
     blocTest<OwnerReservationCubit, OwnerReservationState>(
-      'resolve: emits only [Loading] when closed while the mutation is in flight',
+      'resolve: emits only [ActionInProgress] when closed while the mutation '
+      'is in flight',
       setUp: () {
         resolveCompleter = Completer();
         when(
@@ -672,12 +772,12 @@ void main() {
         await cubit.close();
         resolveCompleter.complete(up1);
       },
-      expect: () => const [OwnerReservationLoading()],
+      expect: () => const [OwnerReservationActionInProgress()],
     );
 
     blocTest<OwnerReservationCubit, OwnerReservationState>(
-      'resolve: emits [Loading, ActionSuccess] when closed after resolve succeeds '
-      'but before re-fetch result arrives',
+      'resolve: emits [ActionInProgress, ActionSuccess] when closed after '
+      'resolve succeeds but before re-fetch result arrives',
       setUp: () {
         when(
           () => repo.resolve(
@@ -706,7 +806,7 @@ void main() {
         fetchCompleter.complete(page([up1]));
       },
       expect: () => const [
-        OwnerReservationLoading(),
+        OwnerReservationActionInProgress(),
         OwnerReservationActionSuccess(),
       ],
     );
@@ -733,22 +833,26 @@ void main() {
     );
 
     blocTest<OwnerReservationCubit, OwnerReservationState>(
-      'resolve: emits [Loading, Failure] carrying null code when AppException omits code',
-      setUp: () =>
-          when(
-            () => repo.resolve(
-              id: any(named: 'id'),
-              status: any(named: 'status'),
-            ),
-          ).thenThrow(
-            const AppException(message: 'Service unavailable', statusCode: 503),
+      'resolve: emits ActionFailure carrying null code when AppException '
+      'omits code',
+      setUp: () {
+        when(
+          () => repo.resolve(
+            id: any(named: 'id'),
+            status: any(named: 'status'),
           ),
+        ).thenThrow(
+          const AppException(message: 'Service unavailable', statusCode: 503),
+        );
+        stubUnfiltered();
+      },
       build: () => OwnerReservationCubit(repo),
       act: (cubit) =>
           cubit.resolve(id: 'up1', status: ReservationStatus.noShow),
-      expect: () => const [
-        OwnerReservationLoading(),
-        OwnerReservationFailure('Service unavailable'),
+      expect: () => [
+        const OwnerReservationActionInProgress(),
+        const OwnerReservationActionFailure('Service unavailable'),
+        loaded,
       ],
     );
   });

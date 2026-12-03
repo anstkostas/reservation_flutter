@@ -26,6 +26,13 @@ import 'package:antigravity_client/widgets/owner/reservation_table_mobile.dart';
 ///   keystroke.
 /// - **Responsive layout:** Search field sits to the right of the header on
 ///   tablet/desktop and spans full width below the title on phone.
+/// Whether [state] belongs to a resolve (in progress, succeeded or failed).
+/// The dashboard never rebuilds for these, so its lists stay on screen.
+bool _isActionState(OwnerReservationState state) =>
+    state is OwnerReservationActionInProgress ||
+    state is OwnerReservationActionSuccess ||
+    state is OwnerReservationActionFailure;
+
 class OwnerDashboardScreen extends StatefulWidget {
   const OwnerDashboardScreen({super.key});
 
@@ -73,8 +80,7 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
           bottom: PreferredSize(
             preferredSize: const Size.fromHeight(48),
             child: BlocBuilder<OwnerReservationCubit, OwnerReservationState>(
-              buildWhen: (_, current) =>
-                  current is! OwnerReservationActionSuccess,
+              buildWhen: (_, current) => !_isActionState(current),
               builder: (context, state) {
                 // Server totals for the current search — not the number of
                 // items loaded so far.
@@ -122,17 +128,22 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
           ),
         ),
         body: BlocConsumer<OwnerReservationCubit, OwnerReservationState>(
-          listenWhen: (_, current) => current is OwnerReservationActionSuccess,
+          listenWhen: (_, current) =>
+              current is OwnerReservationActionSuccess ||
+              current is OwnerReservationActionFailure,
           listener: (context, state) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(
-                  AppLocalizations.of(context)!.ownerResolvedSnackbar,
-                ),
-              ),
-            );
+            final message = switch (state) {
+              OwnerReservationActionFailure(:final message, :final code) =>
+                resolveErrorMessage(context, message: message, code: code),
+              _ => AppLocalizations.of(context)!.ownerResolvedSnackbar,
+            };
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(SnackBar(content: Text(message)));
           },
-          buildWhen: (_, current) => current is! OwnerReservationActionSuccess,
+          // A resolve never replaces the lists: its feedback is the SnackBar
+          // above, and the cubit emits Loaded once it has reloaded.
+          buildWhen: (_, current) => !_isActionState(current),
           builder: (context, state) {
             return switch (state) {
               OwnerReservationInitial() ||
@@ -149,7 +160,7 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
                 ),
               OwnerReservationLoaded(:final upcoming, :final history) =>
                 _buildContent(upcoming: upcoming, history: history),
-              // ActionSuccess filtered by buildWhen — never reached.
+              // Action* states are filtered by buildWhen — never reached.
               _ => const SizedBox.shrink(),
             };
           },
