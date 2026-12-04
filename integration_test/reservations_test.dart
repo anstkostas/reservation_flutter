@@ -5,7 +5,8 @@
 ///   cancel reservation (card → detail sheet → confirm dialog → ActionSuccess snackbar);
 ///   create reservation (restaurant detail → booking dialog → form submit → sheet closes);
 ///   update reservation (card → detail sheet → edit mode → save → ActionSuccess snackbar);
-///   owner resolve reservation (DataTable action button → completed → ActionSuccess snackbar).
+///   owner resolve reservation (DataTable action button → completed → ActionSuccess snackbar);
+///   owner dashboard load failure (title + search stay above ErrorDisplay; Retry reloads).
 library;
 
 import 'package:material_ui/material_ui.dart';
@@ -20,6 +21,7 @@ import 'package:antigravity_client/constants/reservation_view.dart';
 import 'package:antigravity_client/constants/user_role.dart';
 import 'package:antigravity_client/models/models.dart';
 import 'package:antigravity_client/screens/owner/owner_dashboard_screen.dart';
+import 'package:antigravity_client/widgets/error_display.dart';
 import 'package:antigravity_client/widgets/reservations/reservation_card.dart';
 
 import 'helpers/app_harness.dart';
@@ -435,6 +437,90 @@ void main() {
             status: ReservationStatus.completed,
           ),
         ).called(1);
+      },
+    );
+
+    testWidgets(
+      'owner dashboard load failure: title and search stay above the error, '
+      'Retry reloads',
+      (tester) async {
+        // Oracle: the root to-do list's issue "owner dashboard failure hides
+        // the title and search" — the failure replaced the whole body, so the
+        // title block and search field disappeared.
+        tester.view.physicalSize = const Size(1200, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final fakeOwner = UserModel(
+          id: 'owner-id',
+          firstname: 'Owner',
+          lastname: 'User',
+          email: 'owner@test.com',
+          role: UserRole.owner,
+        );
+        final fakeOwnerReservation = ReservationModel(
+          id: 'owner-res-id',
+          scheduledAt: DateTime.now().subtract(const Duration(hours: 2)),
+          people: 2,
+          status: ReservationStatus.active,
+          restaurantId: 'rest-id-1',
+          customerId: 'cust-id',
+          restaurantName: 'Test Restaurant',
+        );
+
+        when(() => mockAuth.getMe()).thenAnswer((_) async => fakeOwner);
+        // The first Active-tab load fails; every later one succeeds.
+        var upcomingCalls = 0;
+        when(
+          () => mockReservations.getOwnerReservationsPage(
+            view: ReservationView.upcoming,
+            limit: any(named: 'limit'),
+          ),
+        ).thenAnswer((_) async {
+          upcomingCalls++;
+          if (upcomingCalls == 1) {
+            throw const AppException(
+              message: 'Internal server error',
+              statusCode: 500,
+            );
+          }
+          return singlePage([fakeOwnerReservation]);
+        });
+        when(
+          () => mockReservations.getOwnerReservationsPage(
+            view: ReservationView.history,
+            limit: any(named: 'limit'),
+          ),
+        ).thenAnswer((_) async => singlePage(<ReservationModel>[]));
+
+        await pumpApp(
+          tester,
+          authRepo: mockAuth,
+          reservationRepo: mockReservations,
+          restaurantRepo: mockRestaurants,
+        );
+
+        await pumpUntilFound(tester, find.byType(OwnerDashboardScreen));
+        await pumpUntilFound(tester, find.byType(ErrorDisplay));
+
+        // The subtitle, not the title: "Dashboard" can also appear in the
+        // navbar. ownerDashboardSubtitle = "Manage your restaurant's reservations."
+        expect(
+          find.text("Manage your restaurant's reservations."),
+          findsOneWidget,
+        );
+        // ownerDashboardSearchHint = "Search by name or email..."
+        expect(
+          find.widgetWithText(TextField, 'Search by name or email...'),
+          findsOneWidget,
+        );
+
+        // errorRetry = "Retry"
+        await tester.tap(find.text('Retry'));
+        await pumpUntilFound(tester, find.byIcon(Icons.check_circle_outline));
+
+        expect(find.byType(ErrorDisplay), findsNothing);
       },
     );
   });

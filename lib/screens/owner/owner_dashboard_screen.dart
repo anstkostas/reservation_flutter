@@ -148,15 +148,19 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
             return switch (state) {
               OwnerReservationInitial() ||
               OwnerReservationLoading() => const LoadingIndicator(),
+              // The header stays so the owner can still change the search
+              // (e.g. a term that made the request fail) as well as retry.
               OwnerReservationFailure(:final message, :final code) =>
-                ErrorDisplay(
-                  message: resolveErrorMessage(
-                    context,
-                    message: message,
-                    code: code,
+                _withHeader(
+                  ErrorDisplay(
+                    message: resolveErrorMessage(
+                      context,
+                      message: message,
+                      code: code,
+                    ),
+                    onRetry: () =>
+                        context.read<OwnerReservationCubit>().fetchOwner(),
                   ),
-                  onRetry: () =>
-                      context.read<OwnerReservationCubit>().fetchOwner(),
                 ),
               OwnerReservationLoaded(:final upcoming, :final history) =>
                 _buildContent(upcoming: upcoming, history: history),
@@ -175,56 +179,71 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
   }) {
     final isPhone = MediaQuery.sizeOf(context).width < Breakpoints.md;
 
+    return _withHeader(
+      TabBarView(
+        children: [
+          _buildTabContent(
+            upcoming,
+            view: ReservationView.upcoming,
+            showActions: true,
+            isPhone: isPhone,
+          ),
+          _buildTabContent(
+            history,
+            view: ReservationView.history,
+            showActions: false,
+            isPhone: isPhone,
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// The title + search header above [body], which fills the remaining height.
+  ///
+  /// Loaded and Failure both use this, so the tree shape is the same and the
+  /// search field keeps its focus when a search flips between the two.
+  Widget _withHeader(Widget body) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 24, 16, 16),
-          child: isPhone
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _buildTitleBlock(),
-                    const SizedBox(height: 12),
-                    _buildSearchField(),
-                  ],
-                )
-              : Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Expanded(child: _buildTitleBlock()),
-                    const SizedBox(width: 16),
-                    Flexible(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(
-                          minWidth: 280,
-                          maxWidth: 360,
-                        ),
-                        child: _buildSearchField(),
-                      ),
-                    ),
-                  ],
-                ),
-        ),
-        Expanded(
-          child: TabBarView(
-            children: [
-              _buildTabContent(
-                upcoming,
-                view: ReservationView.upcoming,
-                showActions: true,
-                isPhone: isPhone,
-              ),
-              _buildTabContent(
-                history,
-                view: ReservationView.history,
-                showActions: false,
-                isPhone: isPhone,
-              ),
-            ],
-          ),
-        ),
+        _buildHeader(),
+        Expanded(child: body),
       ],
+    );
+  }
+
+  /// Title and search field: side by side on tablet/desktop, stacked on phone.
+  Widget _buildHeader() {
+    final isPhone = MediaQuery.sizeOf(context).width < Breakpoints.md;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 24, 16, 16),
+      child: isPhone
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildTitleBlock(),
+                const SizedBox(height: 12),
+                _buildSearchField(),
+              ],
+            )
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(child: _buildTitleBlock()),
+                const SizedBox(width: 16),
+                Flexible(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minWidth: 280,
+                      maxWidth: 360,
+                    ),
+                    child: _buildSearchField(),
+                  ),
+                ),
+              ],
+            ),
     );
   }
 
@@ -256,8 +275,8 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
     return TextField(
       controller: _searchController,
       onChanged: _onSearchChanged,
-      // The backend rejects a longer `search` with 400 — which would leave
-      // the dashboard on an error view with no field to shorten the term.
+      // The backend rejects a longer `search` with 400 — capping here stops
+      // the owner from typing a term that can only end in an error view.
       maxLength: SearchLimits.maxLength,
       // No visible counter: returning null also removes the space it reserves.
       buildCounter:
