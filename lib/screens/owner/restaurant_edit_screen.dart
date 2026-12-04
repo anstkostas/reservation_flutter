@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:antigravity_client/cubits/restaurants/owner_restaurant_cubit.dart';
 import 'package:antigravity_client/l10n/app_localizations.dart';
 import 'package:antigravity_client/layouts/app_navbar.dart';
+import 'package:antigravity_client/layouts/container_body.dart';
 import 'package:antigravity_client/models/models.dart';
 import 'package:antigravity_client/utils/error_resolver.dart';
 import 'package:antigravity_client/widgets/error_display.dart';
@@ -138,10 +139,8 @@ class _RestaurantEditScreenState extends State<RestaurantEditScreen> {
               ),
               onRetry: () => context.read<OwnerRestaurantCubit>().fetch(),
             ),
-            OwnerRestaurantLoaded(:final restaurant) => _buildForm(
-              context,
-              l10n,
-              restaurant,
+            OwnerRestaurantLoaded(:final restaurant) => ContainerBody(
+              child: _buildForm(context, l10n, restaurant),
             ),
             // UpdateSuccess filtered by buildWhen — never reached.
             _ => const SizedBox.shrink(),
@@ -157,7 +156,8 @@ class _RestaurantEditScreenState extends State<RestaurantEditScreen> {
     RestaurantPrivateModel restaurant,
   ) {
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+      // 16px sides match the navbar's inset inside ContainerBody.
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

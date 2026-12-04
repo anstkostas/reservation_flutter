@@ -8,6 +8,7 @@ import 'package:antigravity_client/constants/reservation_view.dart';
 import 'package:antigravity_client/l10n/app_localizations.dart';
 import 'package:antigravity_client/cubits/reservations/owner/owner_reservation_cubit.dart';
 import 'package:antigravity_client/layouts/app_navbar.dart';
+import 'package:antigravity_client/layouts/container_body.dart';
 import 'package:antigravity_client/models/models.dart';
 import 'package:antigravity_client/utils/error_resolver.dart';
 import 'package:antigravity_client/widgets/error_display.dart';
@@ -199,12 +200,14 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
   /// Loaded and Failure both use this, so the tree shape is the same and the
   /// search field keeps its focus when a search flips between the two.
   Widget _withHeader(Widget body) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _buildHeader(),
-        Expanded(child: body),
-      ],
+    return ContainerBody(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildHeader(),
+          Expanded(child: body),
+        ],
+      ),
     );
   }
 
