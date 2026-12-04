@@ -82,14 +82,17 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
             child: BlocBuilder<OwnerReservationCubit, OwnerReservationState>(
               buildWhen: (_, current) => !_isActionState(current),
               builder: (context, state) {
+                final l10n = AppLocalizations.of(context)!;
                 // Server totals for the current search — not the number of
-                // items loaded so far.
-                final activeCount = state is OwnerReservationLoaded
-                    ? state.upcoming.total
-                    : 0;
-                final historyCount = state is OwnerReservationLoaded
-                    ? state.history.total
-                    : 0;
+                // items loaded so far. No lists yet (loading or failed) → no
+                // count: "(0)" would claim there are none.
+                final loaded = state is OwnerReservationLoaded ? state : null;
+                final activeLabel = loaded != null
+                    ? l10n.ownerDashboardTabActive(loaded.upcoming.total)
+                    : l10n.ownerDashboardTabActiveNoCount;
+                final historyLabel = loaded != null
+                    ? l10n.ownerDashboardTabHistory(loaded.history.total)
+                    : l10n.ownerDashboardTabHistoryNoCount;
 
                 return TabBar(
                   tabs: [
@@ -99,11 +102,7 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
                         children: [
                           const Icon(Icons.calendar_today, size: 16),
                           const SizedBox(width: 6),
-                          Text(
-                            AppLocalizations.of(
-                              context,
-                            )!.ownerDashboardTabActive(activeCount),
-                          ),
+                          Text(activeLabel),
                         ],
                       ),
                     ),
@@ -113,11 +112,7 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
                         children: [
                           const Icon(Icons.history, size: 16),
                           const SizedBox(width: 6),
-                          Text(
-                            AppLocalizations.of(
-                              context,
-                            )!.ownerDashboardTabHistory(historyCount),
-                          ),
+                          Text(historyLabel),
                         ],
                       ),
                     ),

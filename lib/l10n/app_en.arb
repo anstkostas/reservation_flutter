@@ -236,6 +236,14 @@
       "count": { "type": "int" }
     }
   },
+  "reservationHistoryTabUpcomingNoCount": "Upcoming",
+  "@reservationHistoryTabUpcomingNoCount": {
+    "description": "Upcoming tab label while the count is unknown (lists loading or failed)"
+  },
+  "reservationHistoryTabHistoryNoCount": "History",
+  "@reservationHistoryTabHistoryNoCount": {
+    "description": "History tab label while the count is unknown (lists loading or failed)"
+  },
   "reservationHistoryEmptyUpcomingTitle": "No upcoming reservations",
   "@reservationHistoryEmptyUpcomingTitle": {
     "description": "Heading shown when the customer has no upcoming reservations"
@@ -278,6 +286,14 @@
     "placeholders": {
       "count": { "type": "int" }
     }
+  },
+  "ownerDashboardTabActiveNoCount": "Active",
+  "@ownerDashboardTabActiveNoCount": {
+    "description": "Owner dashboard Active tab label while the count is unknown (lists loading or failed)"
+  },
+  "ownerDashboardTabHistoryNoCount": "History",
+  "@ownerDashboardTabHistoryNoCount": {
+    "description": "Owner dashboard History tab label while the count is unknown (lists loading or failed)"
   },
   "ownerDashboardSearchHint": "Search by name or email...",
   "@ownerDashboardSearchHint": {

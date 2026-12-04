@@ -515,6 +515,10 @@ void main() {
           find.widgetWithText(TextField, 'Search by name or email...'),
           findsOneWidget,
         );
+        // ownerDashboardTabActiveNoCount = "Active": the count is unknown, so
+        // no "(0)" (which would claim there are no reservations).
+        expect(find.text('Active'), findsOneWidget);
+        expect(find.text('Active (0)'), findsNothing);
 
         // errorRetry = "Retry"
         await tester.tap(find.text('Retry'));

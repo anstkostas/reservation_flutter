@@ -64,13 +64,23 @@ class _ReservationHistoryScreenState extends State<ReservationHistoryScreen> {
                 BlocBuilder<CustomerReservationCubit, CustomerReservationState>(
                   buildWhen: _rebuildsList,
                   builder: (context, state) {
+                    final l10n = AppLocalizations.of(context)!;
                     // Server totals — not the number of items loaded so far.
-                    final active = state is CustomerReservationLoaded
-                        ? state.upcoming.total
-                        : 0;
-                    final past = state is CustomerReservationLoaded
-                        ? state.history.total
-                        : 0;
+                    // No lists yet (loading or failed) → no count: "(0)"
+                    // would claim there are none.
+                    final loaded = state is CustomerReservationLoaded
+                        ? state
+                        : null;
+                    final upcomingLabel = loaded != null
+                        ? l10n.reservationHistoryTabUpcoming(
+                            loaded.upcoming.total,
+                          )
+                        : l10n.reservationHistoryTabUpcomingNoCount;
+                    final historyLabel = loaded != null
+                        ? l10n.reservationHistoryTabHistory(
+                            loaded.history.total,
+                          )
+                        : l10n.reservationHistoryTabHistoryNoCount;
                     return TabBar(
                       tabs: [
                         Tab(
@@ -79,11 +89,7 @@ class _ReservationHistoryScreenState extends State<ReservationHistoryScreen> {
                             children: [
                               const Icon(Icons.calendar_today, size: 16),
                               const SizedBox(width: 6),
-                              Text(
-                                AppLocalizations.of(
-                                  context,
-                                )!.reservationHistoryTabUpcoming(active),
-                              ),
+                              Text(upcomingLabel),
                             ],
                           ),
                         ),
@@ -93,11 +99,7 @@ class _ReservationHistoryScreenState extends State<ReservationHistoryScreen> {
                             children: [
                               const Icon(Icons.history, size: 16),
                               const SizedBox(width: 6),
-                              Text(
-                                AppLocalizations.of(
-                                  context,
-                                )!.reservationHistoryTabHistory(past),
-                              ),
+                              Text(historyLabel),
                             ],
                           ),
                         ),

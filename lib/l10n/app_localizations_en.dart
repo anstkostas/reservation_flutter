@@ -183,6 +183,12 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get reservationHistoryTabUpcomingNoCount => 'Upcoming';
+
+  @override
+  String get reservationHistoryTabHistoryNoCount => 'History';
+
+  @override
   String get reservationHistoryEmptyUpcomingTitle => 'No upcoming reservations';
 
   @override
@@ -214,6 +220,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String ownerDashboardTabHistory(int count) {
     return 'History ($count)';
   }
+
+  @override
+  String get ownerDashboardTabActiveNoCount => 'Active';
+
+  @override
+  String get ownerDashboardTabHistoryNoCount => 'History';
 
   @override
   String get ownerDashboardSearchHint => 'Search by name or email...';

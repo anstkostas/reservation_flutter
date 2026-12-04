@@ -236,6 +236,8 @@
       "count": { "type": "int" }
     }
   },
+  "reservationHistoryTabUpcomingNoCount": "Επερχόμενες",
+  "reservationHistoryTabHistoryNoCount": "Ιστορικό",
   "reservationHistoryEmptyUpcomingTitle": "Δεν υπάρχουν επερχόμενες κρατήσεις",
   "@reservationHistoryEmptyUpcomingTitle": {
     "description": "Heading shown when the customer has no upcoming reservations"
@@ -279,6 +281,8 @@
       "count": { "type": "int" }
     }
   },
+  "ownerDashboardTabActiveNoCount": "Ενεργές",
+  "ownerDashboardTabHistoryNoCount": "Ιστορικό",
   "ownerDashboardSearchHint": "Αναζήτηση με όνομα ή email...",
   "@ownerDashboardSearchHint": {
     "description": "Placeholder text in the search field on the owner dashboard"

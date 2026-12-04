@@ -422,6 +422,18 @@ abstract class AppLocalizations {
   /// **'History ({count})'**
   String reservationHistoryTabHistory(int count);
 
+  /// Upcoming tab label while the count is unknown (lists loading or failed)
+  ///
+  /// In en, this message translates to:
+  /// **'Upcoming'**
+  String get reservationHistoryTabUpcomingNoCount;
+
+  /// History tab label while the count is unknown (lists loading or failed)
+  ///
+  /// In en, this message translates to:
+  /// **'History'**
+  String get reservationHistoryTabHistoryNoCount;
+
   /// Heading shown when the customer has no upcoming reservations
   ///
   /// In en, this message translates to:
@@ -475,6 +487,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'History ({count})'**
   String ownerDashboardTabHistory(int count);
+
+  /// Owner dashboard Active tab label while the count is unknown (lists loading or failed)
+  ///
+  /// In en, this message translates to:
+  /// **'Active'**
+  String get ownerDashboardTabActiveNoCount;
+
+  /// Owner dashboard History tab label while the count is unknown (lists loading or failed)
+  ///
+  /// In en, this message translates to:
+  /// **'History'**
+  String get ownerDashboardTabHistoryNoCount;
 
   /// Placeholder text in the search field on the owner dashboard
   ///

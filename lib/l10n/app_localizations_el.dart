@@ -185,6 +185,12 @@ class AppLocalizationsEl extends AppLocalizations {
   }
 
   @override
+  String get reservationHistoryTabUpcomingNoCount => 'Επερχόμενες';
+
+  @override
+  String get reservationHistoryTabHistoryNoCount => 'Ιστορικό';
+
+  @override
   String get reservationHistoryEmptyUpcomingTitle =>
       'Δεν υπάρχουν επερχόμενες κρατήσεις';
 
@@ -219,6 +225,12 @@ class AppLocalizationsEl extends AppLocalizations {
   String ownerDashboardTabHistory(int count) {
     return 'Ιστορικό ($count)';
   }
+
+  @override
+  String get ownerDashboardTabActiveNoCount => 'Ενεργές';
+
+  @override
+  String get ownerDashboardTabHistoryNoCount => 'Ιστορικό';
 
   @override
   String get ownerDashboardSearchHint => 'Αναζήτηση με όνομα ή email...';
