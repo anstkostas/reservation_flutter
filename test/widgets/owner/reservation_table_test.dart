@@ -4,6 +4,9 @@
 /// while a resolve runs" — a row's completed / no-show buttons are disabled until its resolve
 /// settles, so a double tap can't send a second resolve; other rows stay
 /// usable. React reference: `disabled={resolveMutation.isPending}`.
+/// List change mid-resolve (oracle: the root to-do list's issue "resolve flag
+/// can carry over to a different reservation's row"): the reservation that
+/// moves into the resolving row's position gets enabled buttons.
 ///
 /// Not yet covered: the mobile cards ([ReservationTableMobile] uses the same
 /// [ResolveActionsBuilder]), the "Arriving soon" text, empty state, infinite
@@ -145,5 +148,30 @@ void main() {
     final buttons = _resolveButtons(tester);
     expect(buttons[2].onPressed, isNotNull, reason: 'row 2 complete');
     expect(buttons[3].onPressed, isNotNull, reason: 'row 2 no-show');
+  });
+
+  testWidgets('a reservation that moves into a resolving row\'s position '
+      'is not disabled', (tester) async {
+    await pumpTable(tester);
+
+    await tester.tap(find.byType(IconButton).first);
+    await tester.pump();
+
+    // The list changes mid-resolve (e.g. a search): r3 now sits in row 1.
+    await tester.pumpWidget(
+      _harness(cubit, [_pastReservation('r3'), _pastReservation('r2')]),
+    );
+
+    final afterListChange = _resolveButtons(tester);
+    expect(afterListChange[0].onPressed, isNotNull, reason: 'r3 complete');
+    expect(afterListChange[1].onPressed, isNotNull, reason: 'r3 no-show');
+
+    // The old resolve settling must leave r3 enabled.
+    resolveCompleter.complete();
+    await tester.pump();
+
+    final afterSettle = _resolveButtons(tester);
+    expect(afterSettle[0].onPressed, isNotNull, reason: 'r3 complete');
+    expect(afterSettle[1].onPressed, isNotNull, reason: 'r3 no-show');
   });
 }

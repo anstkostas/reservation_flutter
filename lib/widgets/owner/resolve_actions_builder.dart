@@ -9,7 +9,8 @@ import 'package:antigravity_client/cubits/reservations/owner/owner_reservation_c
 ///
 /// Without this, a double tap sends a second resolve, which the backend
 /// rejects as not active: the owner sees an error SnackBar for no reason.
-/// The flag is per reservation, so other rows stay tappable. It clears when
+/// The flag is per reservation, so other rows stay tappable, and it resets if
+/// this position starts showing a different reservation. It clears when
 /// [OwnerReservationCubit.resolve] settles, which is after the reload, so by
 /// then the resolved row has usually left the list.
 ///
@@ -39,6 +40,19 @@ class ResolveActionsBuilder extends StatefulWidget {
 
 class _ResolveActionsBuilderState extends State<ResolveActionsBuilder> {
   bool _isResolving = false;
+
+  @override
+  void didUpdateWidget(covariant ResolveActionsBuilder oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Flutter matches this State by position, not by reservation (the table
+    // and the mobile list have no keys). If the list changes mid-resolve
+    // (e.g. a search), this position now shows another reservation, so the
+    // flag must not carry over. The old resolve's `finally` then only clears
+    // a flag that is already false.
+    if (oldWidget.reservationId != widget.reservationId) {
+      _isResolving = false;
+    }
+  }
 
   Future<void> _resolve(ReservationStatus status) async {
     // A second tap can land before the rebuild that disables the buttons.
