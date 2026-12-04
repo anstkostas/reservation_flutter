@@ -157,6 +157,14 @@ class _NavMenuButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Same active rule as _RestaurantsLink, so phone and wide layouts agree.
+    final isRestaurantsActive = GoRouterState.of(
+      context,
+    ).matchedLocation.startsWith('/restaurants');
+    final itemColor = isRestaurantsActive
+        ? Theme.of(context).colorScheme.primary
+        : null;
+
     return PopupMenuButton<String>(
       tooltip: AppLocalizations.of(context)!.navMenuTooltip,
       offset: const Offset(0, 44),
@@ -168,9 +176,12 @@ class _NavMenuButton extends StatelessWidget {
           value: '/restaurants',
           child: Row(
             children: [
-              const Icon(Icons.restaurant_menu, size: 18),
+              Icon(Icons.restaurant_menu, size: 18, color: itemColor),
               const SizedBox(width: 8),
-              Text(AppLocalizations.of(menuContext)!.navRestaurants),
+              Text(
+                AppLocalizations.of(menuContext)!.navRestaurants,
+                style: TextStyle(color: itemColor),
+              ),
             ],
           ),
         ),
