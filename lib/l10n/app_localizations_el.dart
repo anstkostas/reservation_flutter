@@ -269,6 +269,9 @@ class AppLocalizationsEl extends AppLocalizations {
   String get ownerTableArrivingSoon => 'Φτάνει σύντομα';
 
   @override
+  String get ownerTableAutoCompleting => 'Ολοκληρώνεται αυτόματα';
+
+  @override
   String get ownerMobileComplete => 'Ολοκλήρωση';
 
   @override
@@ -501,6 +504,10 @@ class AppLocalizationsEl extends AppLocalizations {
   @override
   String get errorReservationOwnerNoRestaurant =>
       'Ο λογαριασμός σας δεν έχει ανατεθεί εστιατόριο.';
+
+  @override
+  String get errorReservationOutsideResolveWindow =>
+      'Η κράτηση μπορεί να ολοκληρωθεί μόνο εντός 24 ωρών από την ώρα της.';
 
   @override
   String get ownerEditRestaurantButton => 'Επεξεργασία Εστιατορίου';

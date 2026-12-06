@@ -264,6 +264,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ownerTableArrivingSoon => 'Arriving soon';
 
   @override
+  String get ownerTableAutoCompleting => 'Auto-completing';
+
+  @override
   String get ownerMobileComplete => 'Complete';
 
   @override
@@ -492,6 +495,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get errorReservationOwnerNoRestaurant =>
       'Your account has no restaurant assigned.';
+
+  @override
+  String get errorReservationOutsideResolveWindow =>
+      'This reservation can only be resolved within 24 hours of its scheduled time.';
 
   @override
   String get ownerEditRestaurantButton => 'Edit Restaurant';

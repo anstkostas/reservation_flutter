@@ -572,6 +572,12 @@ abstract class AppLocalizations {
   /// **'Arriving soon'**
   String get ownerTableArrivingSoon;
 
+  /// Label shown instead of the resolve buttons on an active reservation more than 24 hours past its time; the server completes it automatically
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-completing'**
+  String get ownerTableAutoCompleting;
+
   /// Action button label to mark a reservation as completed in the mobile owner view
   ///
   /// In en, this message translates to:
@@ -985,6 +991,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Your account has no restaurant assigned.'**
   String get errorReservationOwnerNoRestaurant;
+
+  /// Error shown when an owner tries to resolve a reservation before its time or more than 24 hours after it
+  ///
+  /// In en, this message translates to:
+  /// **'This reservation can only be resolved within 24 hours of its scheduled time.'**
+  String get errorReservationOutsideResolveWindow;
 
   /// Button on the owner dashboard that navigates to the restaurant edit page
   ///

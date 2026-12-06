@@ -336,6 +336,10 @@
   "@ownerTableArrivingSoon": {
     "description": "Badge label shown on reservations scheduled within the next few hours in the owner table"
   },
+  "ownerTableAutoCompleting": "Ολοκληρώνεται αυτόματα",
+  "@ownerTableAutoCompleting": {
+    "description": "Label shown instead of the resolve buttons on an active reservation more than 24 hours past its time; the server completes it automatically"
+  },
 
   "ownerMobileComplete": "Ολοκλήρωση",
   "@ownerMobileComplete": {
@@ -638,6 +642,10 @@
   "errorReservationOwnerNoRestaurant": "Ο λογαριασμός σας δεν έχει ανατεθεί εστιατόριο.",
   "@errorReservationOwnerNoRestaurant": {
     "description": "Error shown when an owner with no restaurant tries to view reservations"
+  },
+  "errorReservationOutsideResolveWindow": "Η κράτηση μπορεί να ολοκληρωθεί μόνο εντός 24 ωρών από την ώρα της.",
+  "@errorReservationOutsideResolveWindow": {
+    "description": "Error shown when an owner tries to resolve a reservation before its time or more than 24 hours after it"
   },
   "restaurantEditTitle": "Επεξεργασία Εστιατορίου",
   "@restaurantEditTitle": {

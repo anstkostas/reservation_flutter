@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 
 import 'package:antigravity_client/constants/reservation_status.dart';
 import 'package:antigravity_client/constants/reservation_view.dart';
+import 'package:antigravity_client/constants/resolve_window.dart';
 import 'package:antigravity_client/cubits/reservations/owner/owner_reservation_cubit.dart';
 import 'package:antigravity_client/l10n/app_localizations.dart';
 import 'package:antigravity_client/models/models.dart';
@@ -15,8 +16,10 @@ import 'package:antigravity_client/widgets/reservations/reservation_status_badge
 ///
 /// Renders a [ListView] of cards. Each card shows customer name + email,
 /// date, time, people (as icon chips), status badge, and — when [showActions]
-/// is true and the scheduled time has passed — inline Complete / No-show buttons,
-/// disabled while that card's resolve is in flight ([ResolveActionsBuilder]).
+/// is true and the resolve window is open ([ReservationModel.resolveWindowAt]) —
+/// inline Complete / No-show buttons, disabled while that card's resolve is in
+/// flight ([ResolveActionsBuilder]). "Arriving soon" shows before the window,
+/// "Auto-completing" after it.
 ///
 /// Infinitely scrolled: nearing the end calls
 /// [OwnerReservationCubit.loadMore] for [view]; the last row shows the
@@ -35,9 +38,6 @@ class ReservationTableMobile extends StatelessWidget {
   /// Which tab this list renders — passed back to `loadMore`.
   final ReservationView view;
   final bool showActions;
-
-  /// Returns true when the scheduled time has arrived or passed.
-  bool _canUpdate(DateTime scheduledAt) => !scheduledAt.isAfter(DateTime.now());
 
   @override
   Widget build(BuildContext context) {
@@ -104,7 +104,7 @@ class ReservationTableMobile extends StatelessWidget {
         ? '${reservation.customer!.firstname} ${reservation.customer!.lastname}'
         : '—';
     final customerEmail = reservation.customer?.email ?? '';
-    final canUpdate = _canUpdate(reservation.scheduledAt);
+    final resolveWindow = reservation.resolveWindowAt(DateTime.now());
 
     return Card(
       child: Padding(
@@ -173,7 +173,7 @@ class ReservationTableMobile extends StatelessWidget {
             // Actions
             if (showActions) ...[
               const SizedBox(height: 12),
-              if (canUpdate)
+              if (resolveWindow == ResolveWindow.open)
                 ResolveActionsBuilder(
                   reservationId: reservation.id,
                   builder: (context, isResolving, resolve) => Row(
@@ -223,7 +223,9 @@ class ReservationTableMobile extends StatelessWidget {
               else
                 Center(
                   child: Text(
-                    l10n.ownerTableArrivingSoon,
+                    resolveWindow == ResolveWindow.notYet
+                        ? l10n.ownerTableArrivingSoon
+                        : l10n.ownerTableAutoCompleting,
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       fontStyle: FontStyle.italic,
                       color: Theme.of(

@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 
 import 'package:antigravity_client/constants/reservation_status.dart';
 import 'package:antigravity_client/constants/reservation_view.dart';
+import 'package:antigravity_client/constants/resolve_window.dart';
 import 'package:antigravity_client/cubits/reservations/owner/owner_reservation_cubit.dart';
 import 'package:antigravity_client/l10n/app_localizations.dart';
 import 'package:antigravity_client/models/models.dart';
@@ -15,9 +16,10 @@ import 'package:antigravity_client/widgets/reservations/reservation_status_badge
 ///
 /// Renders a [DataTable] with columns: Customer (name + email), Date, Time,
 /// People, Status, and (optionally) Actions. [showActions] is false on the
-/// History tab. Action buttons are only enabled once [_canUpdate] returns true
-/// — i.e. the reservation's scheduled time has passed — and are disabled
-/// while that row's resolve is in flight ([ResolveActionsBuilder]).
+/// History tab. Action buttons are shown only while the reservation's resolve
+/// window is open ([ReservationModel.resolveWindowAt]) — "Arriving soon" before
+/// it, "Auto-completing" after it — and are disabled while that row's resolve
+/// is in flight ([ResolveActionsBuilder]).
 ///
 /// Infinitely scrolled: nearing the end calls
 /// [OwnerReservationCubit.loadMore] for [view]; a footer row shows the
@@ -36,9 +38,6 @@ class ReservationTable extends StatelessWidget {
   /// Which tab this table renders — passed back to `loadMore`.
   final ReservationView view;
   final bool showActions;
-
-  /// Returns true when the scheduled time has arrived or passed.
-  bool _canUpdate(DateTime scheduledAt) => !scheduledAt.isAfter(DateTime.now());
 
   @override
   Widget build(BuildContext context) {
@@ -115,6 +114,7 @@ class ReservationTable extends StatelessWidget {
     final mutedColor = Theme.of(
       context,
     ).colorScheme.onSurface.withValues(alpha: 0.55);
+    final resolveWindow = reservation.resolveWindowAt(DateTime.now());
 
     return DataRow(
       cells: [
@@ -176,7 +176,7 @@ class ReservationTable extends StatelessWidget {
 
         if (showActions)
           DataCell(
-            _canUpdate(reservation.scheduledAt)
+            resolveWindow == ResolveWindow.open
                 ? ResolveActionsBuilder(
                     reservationId: reservation.id,
                     builder: (context, isResolving, resolve) => Row(
@@ -210,7 +210,9 @@ class ReservationTable extends StatelessWidget {
                     ),
                   )
                 : Text(
-                    l10n.ownerTableArrivingSoon,
+                    resolveWindow == ResolveWindow.notYet
+                        ? l10n.ownerTableArrivingSoon
+                        : l10n.ownerTableAutoCompleting,
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       fontStyle: FontStyle.italic,
                       color: mutedColor,

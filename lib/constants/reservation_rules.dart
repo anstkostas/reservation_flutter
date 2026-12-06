@@ -9,4 +9,12 @@ abstract final class ReservationRules {
   /// (`reservation_backend/src/utils/dateTimeUtils.ts`) and React's
   /// `RESERVATION_MIN_BUFFER_MINUTES`.
   static const int minLeadMinutes = 30;
+
+  /// Hours after `scheduledAt` during which the owner may mark a reservation
+  /// completed / no-show; after that the server auto-completes it.
+  ///
+  /// Mirrors the backend's `RESERVATION_RESOLVE_GRACE_HOURS`
+  /// (`reservation_backend/src/constants/reservationRules.ts`) and React's
+  /// constant of the same name. The server enforces it.
+  static const int resolveGraceHours = 24;
 }

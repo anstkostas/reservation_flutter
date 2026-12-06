@@ -60,6 +60,9 @@ class _ReservationStatusConverter
 /// - JsonConverter: https://pub.dev/documentation/json_annotation/latest/json_annotation/JsonConverter-class.html
 @freezed
 abstract class ReservationModel with _$ReservationModel {
+  // Private constructor lets freezed classes declare their own methods.
+  const ReservationModel._();
+
   const factory ReservationModel({
     required String id,
     required DateTime scheduledAt,
@@ -77,4 +80,14 @@ abstract class ReservationModel with _$ReservationModel {
 
   factory ReservationModel.fromJson(Map<String, Object?> json) =>
       _$ReservationModelFromJson(json);
+
+  /// Where [now] falls relative to the owner resolve window
+  /// `[scheduledAt, scheduledAt + ReservationRules.resolveGraceHours)`.
+  ResolveWindow resolveWindowAt(DateTime now) {
+    if (now.isBefore(scheduledAt)) return ResolveWindow.notYet;
+    final deadline = scheduledAt.add(
+      const Duration(hours: ReservationRules.resolveGraceHours),
+    );
+    return now.isBefore(deadline) ? ResolveWindow.open : ResolveWindow.closed;
+  }
 }

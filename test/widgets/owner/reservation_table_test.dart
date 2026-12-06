@@ -7,6 +7,9 @@
 /// List change mid-resolve (oracle: the root to-do list's issue "resolve flag
 /// can carry over to a different reservation's row"): the reservation that
 /// moves into the resolving row's position gets enabled buttons.
+/// Resolve window closed (oracle: auto-resolve-stale-reservations plan D10):
+/// an active reservation more than 24h past shows "Auto-completing" and no
+/// resolve buttons.
 ///
 /// Not yet covered: the mobile cards ([ReservationTableMobile] uses the same
 /// [ResolveActionsBuilder]), the "Arriving soon" text, empty state, infinite
@@ -31,10 +34,14 @@ import 'package:antigravity_client/widgets/owner/reservation_table.dart';
 class MockOwnerReservationCubit extends MockCubit<OwnerReservationState>
     implements OwnerReservationCubit {}
 
-/// A past, still-active reservation: its resolve buttons are shown.
-ReservationModel _pastReservation(String id) => ReservationModel(
+/// A past, still-active reservation inside the 24h resolve window: its resolve
+/// buttons are shown. [age] defaults to 1h.
+ReservationModel _pastReservation(
+  String id, {
+  Duration age = const Duration(hours: 1),
+}) => ReservationModel(
   id: id,
-  scheduledAt: DateTime.now().subtract(const Duration(hours: 1)),
+  scheduledAt: DateTime.now().subtract(age),
   people: 2,
   status: ReservationStatus.active,
   restaurantId: 'restaurant-1',
@@ -173,5 +180,19 @@ void main() {
     final afterSettle = _resolveButtons(tester);
     expect(afterSettle[0].onPressed, isNotNull, reason: 'r3 complete');
     expect(afterSettle[1].onPressed, isNotNull, reason: 'r3 no-show');
+  });
+
+  testWidgets('a reservation past the 24h resolve window shows '
+      'Auto-completing instead of resolve buttons', (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      _harness(cubit, [_pastReservation('r1', age: const Duration(hours: 25))]),
+    );
+
+    expect(find.text('Auto-completing'), findsOneWidget);
+    expect(find.byType(IconButton), findsNothing);
   });
 }

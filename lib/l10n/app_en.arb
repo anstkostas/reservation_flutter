@@ -344,6 +344,10 @@
   "@ownerTableArrivingSoon": {
     "description": "Badge label shown on reservations scheduled within the next few hours in the owner table"
   },
+  "ownerTableAutoCompleting": "Auto-completing",
+  "@ownerTableAutoCompleting": {
+    "description": "Label shown instead of the resolve buttons on an active reservation more than 24 hours past its time; the server completes it automatically"
+  },
 
   "ownerMobileComplete": "Complete",
   "@ownerMobileComplete": {
@@ -646,6 +650,10 @@
   "errorReservationOwnerNoRestaurant": "Your account has no restaurant assigned.",
   "@errorReservationOwnerNoRestaurant": {
     "description": "Error shown when an owner with no restaurant tries to view reservations"
+  },
+  "errorReservationOutsideResolveWindow": "This reservation can only be resolved within 24 hours of its scheduled time.",
+  "@errorReservationOutsideResolveWindow": {
+    "description": "Error shown when an owner tries to resolve a reservation before its time or more than 24 hours after it"
   },
   "ownerEditRestaurantButton": "Edit Restaurant",
   "@ownerEditRestaurantButton": {

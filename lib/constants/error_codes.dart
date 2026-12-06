@@ -30,6 +30,8 @@ abstract final class ErrorCodes {
   static const String reservationTimeConflict = 'RESERVATION_TIME_CONFLICT';
   static const String reservationOwnerNoRestaurant =
       'RESERVATION_OWNER_NO_RESTAURANT';
+  static const String reservationOutsideResolveWindow =
+      'RESERVATION_OUTSIDE_RESOLVE_WINDOW';
 
   // Restaurant
   static const String restaurantNotFound = 'RESTAURANT_NOT_FOUND';

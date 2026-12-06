@@ -5,5 +5,6 @@ export 'pagination.dart';
 export 'reservation_rules.dart';
 export 'reservation_status.dart';
 export 'reservation_view.dart';
+export 'resolve_window.dart';
 export 'supported_locale.dart';
 export 'user_role.dart';

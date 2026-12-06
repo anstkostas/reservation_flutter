@@ -40,6 +40,8 @@ String resolveErrorMessage(
     ErrorCodes.reservationTimeConflict => l10n.errorReservationTimeConflict,
     ErrorCodes.reservationOwnerNoRestaurant =>
       l10n.errorReservationOwnerNoRestaurant,
+    ErrorCodes.reservationOutsideResolveWindow =>
+      l10n.errorReservationOutsideResolveWindow,
     ErrorCodes.restaurantNotFound => l10n.errorRestaurantNotFound,
     ErrorCodes.restaurantOwnerOnly => l10n.errorRestaurantOwnerOnly,
     ErrorCodes.restaurantNoneForOwner => l10n.errorRestaurantNoneForOwner,
