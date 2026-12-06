@@ -8,6 +8,9 @@
 /// A RenderFlex overflow is reported as a test failure, so pumping at phone
 /// width is itself the overflow check.
 ///
+/// Phone logo — commit 78ffd6a / [AppNavbar] dartdoc: unlike React, the logo
+/// stays in the bar right after the menu button, so home is one tap away.
+///
 /// Centering — the root to-do list's issue "navbar Restaurants link isn't
 /// centered on the screen": on tablet/desktop the link sits at the screen's
 /// horizontal center, whatever the side groups' widths (React parity).
@@ -92,8 +95,12 @@ void main() {
 
     expect(find.byTooltip(l10n.navMenuTooltip), findsOneWidget);
     expect(find.text(l10n.navRestaurants), findsNothing);
-    // React hides the logo below md (`hidden md:block`).
-    expect(find.byType(SvgPicture), findsNothing);
+    // Logo stays visible on phone, after the menu button (only route back to /).
+    expect(find.byType(SvgPicture), findsOneWidget);
+    expect(
+      tester.getCenter(find.byType(SvgPicture)).dx,
+      greaterThan(tester.getCenter(find.byTooltip(l10n.navMenuTooltip)).dx),
+    );
   });
 
   testWidgets('phone width: the menu\'s Restaurants item navigates', (
